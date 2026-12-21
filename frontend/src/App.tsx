@@ -1,6 +1,7 @@
 import { CircleAlert, Loader2, RotateCcw, Truck } from 'lucide-react'
 import { memo, useCallback, useRef, useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ApiError, analyzeTrip } from './api'
 import { CheckpointList } from './components/CheckpointList'
@@ -110,6 +111,11 @@ export default function App() {
     try {
       const result = await analyzeTrip(input)
       setAnalysis(result)
+      // On phones the map moves above the form once there are results; bring it into view.
+      if (window.matchMedia('(max-width: 900px)').matches) {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      }
       setFocusedId(result.recommendation.route_id)
       setSelected(null)
       setHour(0)
@@ -148,7 +154,8 @@ export default function App() {
         onFocus={focus}
         onSelect={select}
       />
-      <main className="relative min-h-0 max-[900px]:order-first">
+      {/* Phones: form first until there is something to show on the map, then the map leads. */}
+      <main className={cn('relative min-h-0', analysis && 'max-[900px]:order-first')}>
         <RouteMap
           analysis={analysis}
           focusedId={focusedId}
