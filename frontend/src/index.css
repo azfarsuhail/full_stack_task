@@ -90,6 +90,7 @@ input::placeholder { color: #6f7d87; }
 
 .place-field { position: relative; }
 .place-input { position: relative; }
+.place-input input { padding-right: 76px; }
 .place-status {
   position: absolute;
   right: 10px;
@@ -408,6 +409,10 @@ input[type='range']::-moz-range-thumb {
   .stage { order: -1; height: 62dvh; flex: none; }
   .sidebar { border-right: 0; overflow: visible; }
   .timeline { left: 8px; right: 8px; bottom: 24px; padding: 10px; }
+}
+
+@media (max-width: 480px) {
+  .field-row { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

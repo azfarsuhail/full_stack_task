@@ -5,6 +5,7 @@ import type { FeatureCollection } from 'geojson'
 import { memo, useEffect, useRef, useState } from 'react'
 import {
   HEATMAP_COLOR,
+  HEATMAP_INTENSITY,
   RISK_MATCH,
   checkpointsGeoJSON,
   heatmapGeoJSON,
@@ -86,7 +87,12 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
           id: 'heat',
           type: 'heatmap',
           source: 'heat',
-          paint: { 'heatmap-weight': 0, 'heatmap-intensity': 0.75, 'heatmap-color': HEATMAP_COLOR, 'heatmap-opacity': 0.85 },
+          paint: {
+            'heatmap-weight': 0,
+            'heatmap-intensity': HEATMAP_INTENSITY,
+            'heatmap-color': HEATMAP_COLOR,
+            'heatmap-opacity': 0.9,
+          },
         },
         firstLabel,
       )

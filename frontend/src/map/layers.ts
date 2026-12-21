@@ -62,6 +62,14 @@ export function heatmapRadius(cellDeg: number): ExpressionSpecification {
   return ['interpolate', ['exponential', 2], ['zoom'], 0, atZoom0, 16, atZoom0 * 2 ** 16]
 }
 
+/**
+ * MapLibre's kernel peaks near 0.4 x weight; with neighbouring grid cells
+ * overlapping, 1.6 brings rendered density back to the backend intensity.
+ * Calibrated by rendering uniform weights of 0.25 / 0.5 / 0.75 / 1 and checking
+ * they come out as the Moderate / High / Severe / No Travel colours.
+ */
+export const HEATMAP_INTENSITY = 1.6
+
 // Density maps onto the same tier edges as the backend intensity (0.25 per tier).
 export const HEATMAP_COLOR: ExpressionSpecification = [
   'interpolate',
@@ -69,9 +77,9 @@ export const HEATMAP_COLOR: ExpressionSpecification = [
   ['heatmap-density'],
   0, 'rgba(0,0,0,0)',
   0.12, 'rgba(63,185,80,0)',
-  0.25, hexAlpha(RISK_COLOR.moderate, 0.35),
-  0.5, hexAlpha(RISK_COLOR.high, 0.55),
-  0.75, hexAlpha(RISK_COLOR.severe, 0.65),
+  0.25, hexAlpha(RISK_COLOR.moderate, 0.45),
+  0.5, hexAlpha(RISK_COLOR.high, 0.6),
+  0.75, hexAlpha(RISK_COLOR.severe, 0.7),
   1, hexAlpha(RISK_COLOR.no_travel, 0.8),
 ]
 
