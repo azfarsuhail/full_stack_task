@@ -67,41 +67,45 @@ def _fmt_minutes(seconds: float) -> str:
     return f"{hours} h {mins} min" if hours else f"{mins} min"
 
 
-def _reason(best: RankedRoute, runner_up: RankedRoute | None) -> str:
+def _reason(best: RankedRoute, other: RankedRoute | None) -> str:
+    """Explain `best` against `other`: the fastest route if it lost, else the runner-up."""
     b = best.metrics
     if b.miles(Risk.NO_TRAVEL) > 0:
         return (
             f"Every route crosses No Travel conditions. Route {best.id} has the least "
             f"({b.miles(Risk.NO_TRAVEL):.0f} mi). Delay departure rather than drive it now."
         )
-    if runner_up is None:
+    if other is None:
         return f"Route {best.id} is the only distinct route found between these points."
 
-    r = runner_up.metrics
-    best_key, other_key = _sort_key(best), _sort_key(runner_up)
+    r = other.metrics
+    best_key, other_key = _sort_key(best), _sort_key(other)
     if other_key[0]:
-        return f"Route {best.id} avoids the No Travel stretches on the other routes."
+        return (
+            f"Route {best.id} avoids the {r.miles(Risk.NO_TRAVEL):.0f} mi of No Travel conditions "
+            f"on Route {other.id}."
+        )
     if best_key[2] != other_key[2]:
         return (
             f"Route {best.id} has the fewest Severe miles: {b.miles(Risk.SEVERE):.0f} mi "
-            f"vs {r.miles(Risk.SEVERE):.0f} mi on Route {runner_up.id}."
+            f"vs {r.miles(Risk.SEVERE):.0f} mi on Route {other.id}."
         )
     if best_key[3] != other_key[3]:
         return (
             f"Severe miles tie, and Route {best.id} has the fewest High miles: "
-            f"{b.miles(Risk.HIGH):.0f} mi vs {r.miles(Risk.HIGH):.0f} mi on Route {runner_up.id}."
+            f"{b.miles(Risk.HIGH):.0f} mi vs {r.miles(Risk.HIGH):.0f} mi on Route {other.id}."
         )
     if best_key[4] != other_key[4]:
         return (
             f"Severe and High miles tie, and Route {best.id} has the lowest average risk: "
-            f"{b.average_risk:.2f} vs {r.average_risk:.2f} on Route {runner_up.id}."
+            f"{b.average_risk:.2f} vs {r.average_risk:.2f} on Route {other.id}."
         )
     if best_key[5] != other_key[5]:
         return (
             f"Weather risk is equal, so the fastest route wins: Route {best.id} saves "
-            f"{_fmt_minutes(runner_up.duration_s - best.duration_s)} over Route {runner_up.id}."
+            f"{_fmt_minutes(other.duration_s - best.duration_s)} over Route {other.id}."
         )
-    return f"Routes {best.id} and {runner_up.id} are equal on risk and time."
+    return f"Routes {best.id} and {other.id} are equal on risk and time."
 
 
 def recommend(routes: list[RankedRoute]) -> Recommendation:
@@ -109,9 +113,11 @@ def recommend(routes: list[RankedRoute]) -> Recommendation:
         raise ValueError("recommend() needs at least one route")
     ranked = sorted(routes, key=_sort_key)
     best = ranked[0]
+    fastest = min(routes, key=lambda r: r.duration_s)
+    other = fastest if fastest is not best else (ranked[1] if len(ranked) > 1 else None)
     return Recommendation(
         route_id=best.id,
         order=[r.id for r in ranked],
-        reason=_reason(best, ranked[1] if len(ranked) > 1 else None),
+        reason=_reason(best, other),
         unsafe=best.metrics.miles(Risk.NO_TRAVEL) > 0,
     )
