@@ -31,3 +31,27 @@ def perpendicular_unit(a: Coord, b: Coord) -> tuple[float, float]:
     north = b[1] - a[1]
     length = math.hypot(east, north) or 1.0
     return (-north / length, east / length)
+
+
+def simplify(coords: list[Coord], tolerance_deg: float) -> list[Coord]:
+    """Ramer-Douglas-Peucker, iterative. Used only to shrink geometry sent to the browser."""
+    if len(coords) < 3:
+        return list(coords)
+    keep = [False] * len(coords)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(coords) - 1)]
+    while stack:
+        start, end = stack.pop()
+        (x1, y1), (x2, y2) = coords[start], coords[end]
+        dx, dy = x2 - x1, y2 - y1
+        norm = math.hypot(dx, dy) or 1e-12
+        worst, worst_i = 0.0, -1
+        for i in range(start + 1, end):
+            x0, y0 = coords[i]
+            dist = abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / norm
+            if dist > worst:
+                worst, worst_i = dist, i
+        if worst > tolerance_deg:
+            keep[worst_i] = True
+            stack.extend(((start, worst_i), (worst_i, end)))
+    return [c for c, k in zip(coords, keep) if k]
