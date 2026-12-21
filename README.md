@@ -17,7 +17,7 @@ A Django + React app that compares three routes between two places and recommend
 ## Architecture
 
 ```
-frontend/  React 19 + TypeScript + Vite, MapLibre GL JS 6
+frontend/  React 19 + TypeScript + Vite, shadcn/ui + Tailwind CSS 4, MapLibre GL JS 6
 backend/   Django 6 + Django REST Framework, httpx (async)
   api/services/
     routing.py      OSRM routes, distinct-corridor detours, truck speed cap, checkpoint sampling

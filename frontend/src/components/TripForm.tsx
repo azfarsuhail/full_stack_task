@@ -1,4 +1,10 @@
+import { Loader2, Route } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { fieldLabel } from '@/lib/utils'
 import type { PlaceQuery, TripInput } from '../types'
 import { PlaceInput } from './PlaceInput'
 
@@ -36,24 +42,30 @@ export function TripForm({ loading, onSubmit }: Props) {
   }
 
   return (
-    <form className="trip-form" onSubmit={submit}>
+    <form className="flex flex-col gap-4" onSubmit={submit} aria-busy={loading}>
       <PlaceInput label="Origin" placeholder="City or address" value={origin} onChange={setOrigin} />
       <PlaceInput label="Destination" placeholder="City or address" value={destination} onChange={setDestination} />
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="departure">Departure</label>
-          <input
+      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-[1.3fr_1fr]">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="departure" className={fieldLabel}>
+            Departure
+          </Label>
+          <Input
             id="departure"
             type="datetime-local"
             value={departure}
             required
+            // Focus on the native calendar button only matches :focus-within on the input.
+            className="h-11 [color-scheme:dark] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
             onChange={(e) => setDeparture(e.target.value)}
           />
         </div>
-        <div className="field">
-          <label htmlFor="load">Load weight (lb)</label>
-          <input
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="load" className={fieldLabel}>
+            Load weight (lb)
+          </Label>
+          <Input
             id="load"
             type="number"
             inputMode="numeric"
@@ -62,32 +74,42 @@ export function TripForm({ loading, onSubmit }: Props) {
             step={500}
             value={load}
             required
+            className="h-11 font-mono"
             onChange={(e) => setLoad(e.target.value)}
           />
         </div>
       </div>
 
-      <fieldset className="field segmented">
-        <legend>Check weather every</legend>
-        <div className="segments">
+      <div className="flex flex-col gap-1.5">
+        <span id="interval-label" className={fieldLabel}>
+          Check weather every
+        </span>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          spacing={0}
+          aria-labelledby="interval-label"
+          className="w-full"
+          value={String(interval)}
+          // Radix lets a single group be cleared; an interval is always required, so ignore that.
+          onValueChange={(v) => v && setIntervalMiles(Number(v) as TripInput['interval_miles'])}
+        >
           {INTERVALS.map((miles) => (
-            <label key={miles} className={interval === miles ? 'is-active' : undefined}>
-              <input
-                type="radio"
-                name="interval"
-                value={miles}
-                checked={interval === miles}
-                onChange={() => setIntervalMiles(miles)}
-              />
+            <ToggleGroupItem
+              key={miles}
+              value={String(miles)}
+              className="h-11 flex-1 font-mono data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            >
               {miles} mi
-            </label>
+            </ToggleGroupItem>
           ))}
-        </div>
-      </fieldset>
+        </ToggleGroup>
+      </div>
 
-      <button className="primary" type="submit" disabled={loading}>
+      <Button type="submit" size="lg" className="h-11 text-sm font-semibold" disabled={loading}>
+        {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Route aria-hidden="true" />}
         {loading ? 'Checking routes and weather…' : 'Compare routes'}
-      </button>
+      </Button>
     </form>
   )
 }

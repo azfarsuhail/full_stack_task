@@ -1,4 +1,7 @@
+import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
 import { RISK_COLOR, RISK_LABEL, RISK_ORDER } from '../risk'
 
 interface Props {
@@ -9,6 +12,7 @@ interface Props {
 }
 
 const HOURS_PER_SECOND = 4 // 48 h plays in 12 s
+const KEY_STEPS: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 6, PageDown: -6 }
 
 const readout = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -49,9 +53,10 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
     setPlaying((p) => !p)
   }
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: React.KeyboardEvent) {
     // The slider moves in fine steps for smooth dragging; arrow keys jump whole hours.
-    const delta = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 6, PageDown: -6 }[e.key]
+    // preventDefault also stops Radix's own 0.05 h keyboard step.
+    const delta = KEY_STEPS[e.key]
     if (delta === undefined) return
     e.preventDefault()
     setPlaying(false)
@@ -62,52 +67,59 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
   moment.setMinutes(Math.round(moment.getMinutes() / 15) * 15, 0, 0)
 
   return (
-    <div className="timeline" role="group" aria-label="Forecast timeline">
-      <button
-        type="button"
-        className="play"
-        onClick={togglePlay}
-        aria-label={playing ? 'Pause forecast playback' : 'Play forecast'}
-      >
-        {playing ? (
-          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" /><rect x="9.5" y="2" width="3.5" height="12" /></svg>
-        ) : (
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" /></svg>
-        )}
-      </button>
-      <div className="timeline-track">
-        <div className="timeline-readout">
-          <output htmlFor="forecast-hour">{readout.format(moment)}</output>
-          <span className="muted">+{Math.floor(hour)} h after departure</span>
+    <div
+      role="group"
+      aria-label="Forecast timeline"
+      className="absolute inset-x-3 bottom-7 z-10 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur-sm max-[900px]:static max-[900px]:m-2"
+    >
+      <Button size="icon" className="size-11" onClick={togglePlay} aria-label={playing ? 'Pause forecast playback' : 'Play forecast'}>
+        {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+      </Button>
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
+          <output htmlFor="forecast-hour" className="font-mono font-medium">
+            {readout.format(moment)}
+          </output>
+          <span className="text-xs text-muted-foreground">+{Math.floor(hour)} h after departure</span>
         </div>
-        <input
-          id="forecast-hour"
-          type="range"
+        <Slider
           min={0}
           max={maxHour}
           step={0.05}
-          value={hour}
-          aria-label="Forecast hour after departure"
-          aria-valuetext={`${Math.floor(hour)} hours after departure, ${readout.format(moment)}`}
-          onChange={(e) => {
+          value={[hour]}
+          className="h-11"
+          onValueChange={([value]) => {
             setPlaying(false)
-            onChange(Number(e.target.value))
+            onChange(value)
           }}
           onKeyDown={onKeyDown}
+          thumbProps={{
+            id: 'forecast-hour',
+            'aria-label': 'Forecast hour after departure',
+            'aria-valuetext': `${Math.floor(hour)} hours after departure, ${readout.format(moment)}`,
+          }}
         />
-        <div className="timeline-ticks" aria-hidden="true">
-          {[0, 12, 24, 36, 48].map((h) => <span key={h}>{h} h</span>)}
+        <div className="-mt-2 flex justify-between font-mono text-[0.7rem] text-muted-foreground" aria-hidden="true">
+          {[0, 12, 24, 36, 48].map((h) => (
+            <span key={h}>{h} h</span>
+          ))}
         </div>
       </div>
-      <ul className="legend" aria-label="Risk colours">
+      <ul className="col-span-full flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted-foreground" aria-label="Map legend">
         {RISK_ORDER.map((key) => (
-          <li key={key}>
-            <i style={{ background: RISK_COLOR[key] }} aria-hidden="true" />
+          <li key={key} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-[2px]" style={{ background: RISK_COLOR[key] }} aria-hidden="true" />
             {RISK_LABEL[key]}
           </li>
         ))}
-        <li><i className="legend-override" aria-hidden="true" />Raised by load weight</li>
-        <li><i className="legend-truck" aria-hidden="true" />Truck at this hour</li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full border-2 border-white" aria-hidden="true" />
+          Raised by load weight
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-white outline-1 outline-offset-1 outline-white" aria-hidden="true" />
+          Truck at this hour
+        </li>
       </ul>
     </div>
   )

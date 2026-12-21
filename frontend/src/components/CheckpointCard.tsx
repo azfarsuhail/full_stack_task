@@ -1,5 +1,9 @@
-import { RISK_COLOR, RISK_LABEL, formatTime } from '../risk'
+import { Weight, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { RISK_LABEL, formatTime } from '../risk'
 import type { Checkpoint } from '../types'
+import { RiskBadge } from './RiskBadge'
 
 interface Props {
   routeId: string
@@ -8,37 +12,48 @@ interface Props {
 }
 
 export function CheckpointCard({ routeId, checkpoint: cp, onClose }: Props) {
-  const raised = cp.load_override
+  const driver = (name: Checkpoint['drivers'][number]) => cn(cp.drivers.includes(name) && 'font-semibold text-white')
   return (
-    <div className="checkpoint-card" role="dialog" aria-label={`Route ${routeId}, mile ${cp.mile}`}>
-      <div className="cc-head">
-        <span className={`cc-risk is-${cp.final_risk}`} style={{ background: RISK_COLOR[cp.final_risk] }}>
-          {RISK_LABEL[cp.final_risk]}
-        </span>
-        <span className="cc-title">
+    <div
+      role="dialog"
+      aria-label={`Route ${routeId}, mile ${cp.mile}`}
+      className="w-[260px] -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl"
+    >
+      <div className="mb-2.5 flex items-center gap-2">
+        <RiskBadge risk={cp.final_risk} />
+        <span className="text-sm font-semibold">
           Route {routeId} · mile {Math.round(cp.mile)}
         </span>
         {onClose && (
-          <button type="button" className="cc-close" onClick={onClose} aria-label="Close checkpoint details">
-            ×
-          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-events-auto ml-auto size-8 text-muted-foreground"
+            onClick={onClose}
+            aria-label="Close checkpoint details"
+          >
+            <X />
+          </Button>
         )}
       </div>
-      <dl className="cc-grid">
-        <dt>ETA</dt>
-        <dd>{formatTime(cp.eta)}</dd>
-        <dt>Wind</dt>
-        <dd className={cp.drivers.includes('wind') ? 'is-driver' : undefined}>
-          {cp.wind_mph.toFixed(0)} mph <small>gusts {cp.gust_mph.toFixed(0)}</small>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">ETA</dt>
+        <dd className="font-mono">{formatTime(cp.eta)}</dd>
+        <dt className="text-muted-foreground">Wind</dt>
+        <dd className={cn('font-mono', driver('wind'))}>
+          {cp.wind_mph.toFixed(0)} mph <span className="font-normal text-muted-foreground">gusts {cp.gust_mph.toFixed(0)}</span>
         </dd>
-        <dt>Rain</dt>
-        <dd className={cp.drivers.includes('rain') ? 'is-driver' : undefined}>{cp.rain_in_hr.toFixed(2)} in/hr</dd>
-        <dt>Snow</dt>
-        <dd className={cp.drivers.includes('snow') ? 'is-driver' : undefined}>{cp.snow_in_hr.toFixed(2)} in/hr</dd>
+        <dt className="text-muted-foreground">Rain</dt>
+        <dd className={cn('font-mono', driver('rain'))}>{cp.rain_in_hr.toFixed(2)} in/hr</dd>
+        <dt className="text-muted-foreground">Snow</dt>
+        <dd className={cn('font-mono', driver('snow'))}>{cp.snow_in_hr.toFixed(2)} in/hr</dd>
       </dl>
-      {raised && (
-        <p className="cc-override">
-          Load weight raised this from {RISK_LABEL[cp.base_risk]} to {RISK_LABEL[cp.final_risk]}. {cp.override_reason}
+      {cp.load_override && (
+        <p className="mt-2.5 flex gap-2 rounded-md border-l-3 border-amber-300 bg-amber-950/60 p-2 text-xs text-amber-100">
+          <Weight className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Load weight raised this from {RISK_LABEL[cp.base_risk]} to {RISK_LABEL[cp.final_risk]}. {cp.override_reason}
+          </span>
         </p>
       )}
     </div>

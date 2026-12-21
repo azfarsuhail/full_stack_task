@@ -3,7 +3,8 @@ import type { ExpressionSpecification } from 'maplibre-gl'
 import { RISK_COLOR } from '../risk'
 import type { Analysis, Heatmap, RouteResult } from '../types'
 
-export const ACCENT = '#3cc6e8'
+// Route highlight matches the UI primary (tracking blue), brightened for thin lines on a dark map.
+export const ACCENT = '#4f8ef7'
 const ROUTE_IDLE = '#aeb9c2'
 
 export function routesGeoJSON(analysis: Analysis): FeatureCollection {

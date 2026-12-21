@@ -32,12 +32,11 @@ function errorMessage(body: unknown, status: number): string {
   return status >= 500 ? 'The server hit an error. Try again.' : `Request failed (${status}).`
 }
 
-export function analyzeTrip(input: TripInput, signal?: AbortSignal): Promise<Analysis> {
+export function analyzeTrip(input: TripInput): Promise<Analysis> {
   return request<Analysis>('/api/routes/analyze/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
-    signal,
   })
 }
 

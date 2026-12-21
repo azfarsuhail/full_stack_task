@@ -1,4 +1,8 @@
+import { Loader2, MapPin } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { fieldLabel } from '@/lib/utils'
 import { searchPlaces } from '../api'
 import type { Place, PlaceQuery } from '../types'
 
@@ -68,7 +72,7 @@ export function PlaceInput({ label, value, onChange, placeholder }: Props) {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActive((i) => (i <= 0 ? results.length - 1 : i - 1))
-    } else if (e.key === 'Enter' && active >= 0) {
+    } else if (e.key === 'Enter' && active >= 0 && !e.nativeEvent.isComposing) {
       e.preventDefault()
       choose(results[active])
     } else if (e.key === 'Escape') {
@@ -79,10 +83,12 @@ export function PlaceInput({ label, value, onChange, placeholder }: Props) {
   const expanded = open && results.length > 0
 
   return (
-    <div className="field place-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="place-input">
-        <input
+    <div className="relative flex flex-col gap-1.5">
+      <Label htmlFor={id} className={fieldLabel}>
+        {label}
+      </Label>
+      <div className="relative">
+        <Input
           ref={inputRef}
           id={id}
           type="text"
@@ -95,28 +101,47 @@ export function PlaceInput({ label, value, onChange, placeholder }: Props) {
           placeholder={placeholder}
           value={query}
           required
+          className="h-11 pr-24"
           onChange={(e) => onChange({ label: e.target.value })}
           onKeyDown={onKeyDown}
           onFocus={() => results.length && setOpen(true)}
           onBlur={() => setOpen(false)}
         />
-        <span className="place-status" aria-hidden="true">
-          {searching ? 'searching' : resolved ? 'located' : ''}
+        <span
+          className="pointer-events-none absolute inset-y-0 right-3 flex items-center gap-1 text-xs text-muted-foreground"
+          aria-hidden="true"
+        >
+          {searching ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" /> searching
+            </>
+          ) : resolved ? (
+            <>
+              <MapPin className="size-3.5 text-primary" /> located
+            </>
+          ) : null}
         </span>
       </div>
-      <ul id={listId} role="listbox" className="suggestions" hidden={!expanded}>
+      <ul
+        id={listId}
+        role="listbox"
+        hidden={!expanded}
+        className="absolute top-full right-0 left-0 z-20 mt-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
+      >
         {results.map((place, i) => (
           <li
             key={`${place.lat},${place.lng},${i}`}
             id={`${listId}-${i}`}
             role="option"
             aria-selected={i === active}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2.5 text-sm hover:bg-accent aria-selected:bg-accent"
             // mousedown fires before the input's blur, so the click is not lost
             onMouseDown={(e) => {
               e.preventDefault()
               choose(place)
             }}
           >
+            <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             {place.label}
           </li>
         ))}

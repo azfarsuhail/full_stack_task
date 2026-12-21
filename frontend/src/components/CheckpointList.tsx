@@ -1,5 +1,9 @@
-import { RISK_COLOR, RISK_LABEL, formatTime } from '../risk'
+import { Weight } from 'lucide-react'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn, fieldLabel } from '@/lib/utils'
+import { formatTime } from '../risk'
 import type { RouteResult } from '../types'
+import { RiskBadge } from './RiskBadge'
 
 interface Props {
   route: RouteResult
@@ -9,53 +13,60 @@ interface Props {
 
 export function CheckpointList({ route, selectedIndex, onSelect }: Props) {
   return (
-    <section className="checkpoints" aria-labelledby="checkpoints-heading">
-      <h2 id="checkpoints-heading">
-        Route {route.id} checkpoints <span className="muted">({route.checkpoints.length})</span>
+    <section className="flex flex-col gap-2" aria-labelledby="checkpoints-heading">
+      <h2 id="checkpoints-heading" className={fieldLabel}>
+        Route {route.id} checkpoints <span className="font-normal normal-case">({route.checkpoints.length})</span>
       </h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Mile</th>
-            <th scope="col">ETA</th>
-            <th scope="col">Wind</th>
-            <th scope="col">Rain</th>
-            <th scope="col">Snow</th>
-            <th scope="col">Risk</th>
-          </tr>
-        </thead>
-        <tbody>
-          {route.checkpoints.map((cp) => (
-            <tr
-              key={cp.index}
-              className={cp.index === selectedIndex ? 'is-selected' : undefined}
-              tabIndex={0}
-              aria-current={cp.index === selectedIndex ? 'true' : undefined}
-              onClick={() => onSelect(cp.index)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  onSelect(cp.index)
-                }
-              }}
-            >
-              <td>{Math.round(cp.mile)}</td>
-              <td>{formatTime(cp.eta)}</td>
-              <td>{cp.wind_mph.toFixed(0)}</td>
-              <td>{cp.rain_in_hr.toFixed(2)}</td>
-              <td>{cp.snow_in_hr.toFixed(2)}</td>
-              <td>
-                <span className="risk-cell">
-                  <i style={{ background: RISK_COLOR[cp.final_risk] }} aria-hidden="true" />
-                  {RISK_LABEL[cp.final_risk]}
-                  {cp.load_override && <abbr title={cp.override_reason ?? 'Raised by load weight'}>LOAD</abbr>}
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="table-note">Wind in mph, rain and snow in inches per hour, at the truck's ETA.</p>
+      <Table className="text-[0.82rem]">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Mile</TableHead>
+            <TableHead>ETA</TableHead>
+            <TableHead>Wind</TableHead>
+            <TableHead>Rain</TableHead>
+            <TableHead>Snow</TableHead>
+            <TableHead>Risk</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="font-mono">
+          {route.checkpoints.map((cp) => {
+            const selected = cp.index === selectedIndex
+            return (
+              <TableRow
+                key={cp.index}
+                tabIndex={0}
+                aria-current={selected ? 'true' : undefined}
+                className={cn(
+                  'h-11 cursor-pointer focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                  selected && 'bg-primary/15 hover:bg-primary/20',
+                )}
+                onClick={() => onSelect(cp.index)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelect(cp.index)
+                  }
+                }}
+              >
+                <TableCell>{Math.round(cp.mile)}</TableCell>
+                <TableCell>{formatTime(cp.eta)}</TableCell>
+                <TableCell>{cp.wind_mph.toFixed(0)}</TableCell>
+                <TableCell>{cp.rain_in_hr.toFixed(2)}</TableCell>
+                <TableCell>{cp.snow_in_hr.toFixed(2)}</TableCell>
+                <TableCell className="font-sans">
+                  <span className="flex items-center gap-1.5">
+                    <RiskBadge risk={cp.final_risk} />
+                    {cp.load_override && (
+                      <Weight className="size-3.5 text-amber-200" aria-label={cp.override_reason ?? 'Raised by load weight'} />
+                    )}
+                  </span>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <p className="text-xs text-muted-foreground">Wind in mph, rain and snow in inches per hour, at the truck's ETA.</p>
     </section>
   )
 }

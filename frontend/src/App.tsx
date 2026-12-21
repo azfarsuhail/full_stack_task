@@ -1,4 +1,7 @@
+import { CircleAlert, Loader2, RotateCcw, Truck } from 'lucide-react'
 import { memo, useCallback, useRef, useState } from 'react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { ApiError, analyzeTrip } from './api'
 import { CheckpointList } from './components/CheckpointList'
 import { ForecastTimeline } from './components/ForecastTimeline'
@@ -15,6 +18,7 @@ const Sidebar = memo(function Sidebar({
   focusedId,
   selected,
   onSubmit,
+  onRetry,
   onFocus,
   onSelect,
 }: {
@@ -24,29 +28,50 @@ const Sidebar = memo(function Sidebar({
   focusedId: string
   selected: Selection | null
   onSubmit: (input: TripInput) => void
+  onRetry: () => void
   onFocus: (id: string) => void
   onSelect: (selection: Selection | null) => void
 }) {
   const focused = analysis?.routes.find((r) => r.id === focusedId)
   return (
-    <aside className="sidebar">
-      <header className="masthead">
-        <h1>Weather-aware truck routing</h1>
-        <p>Three routes, scored on forecast wind, rain and snow at the hour your truck reaches each point.</p>
+    <aside className="flex flex-col gap-5 overflow-y-auto border-r bg-card px-5 pt-5 pb-8 max-[900px]:overflow-visible max-[900px]:border-r-0">
+      <header className="flex gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-primary/15 text-primary" aria-hidden="true">
+          <Truck className="size-5" />
+        </span>
+        <div>
+          <h1 className="text-lg font-semibold">Weather-aware truck routing</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Three routes, scored on forecast wind, rain and snow at the hour your truck reaches each point.
+          </p>
+        </div>
       </header>
       <TripForm loading={loading} onSubmit={onSubmit} />
       {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription className="flex flex-col items-start gap-2.5">
+            <span>{error}</span>
+            <Button variant="outline" size="sm" className="h-9" onClick={onRetry}>
+              <RotateCcw aria-hidden="true" />
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
       {loading && (
-        <p className="loading" role="status">
-          Routing, sampling checkpoints and pulling forecasts. Long trips take up to 15 seconds.
-        </p>
+        // shadcn's Alert defaults to role="alert"; progress is polite status, not an interruption.
+        <Alert role="status" className="border-primary/40">
+          <Loader2 className="animate-spin text-primary" aria-hidden="true" />
+          <AlertDescription className="text-foreground">
+            Routing, sampling checkpoints and pulling forecasts. Long trips take up to 15 seconds.
+          </AlertDescription>
+        </Alert>
       )}
       {!analysis && !loading && !error && (
-        <p className="empty">Enter a trip to see three routes, their weather risk along the way, and which one to take.</p>
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          Enter a trip to see three routes, their weather risk along the way, and which one to take.
+        </p>
       )}
       {analysis && (
         <>
@@ -71,27 +96,34 @@ export default function App() {
   const [focusedId, setFocusedId] = useState('')
   const [selected, setSelected] = useState<Selection | null>(null)
   const [hour, setHour] = useState(0)
-  const inflight = useRef<AbortController | null>(null)
+  const inflight = useRef(false)
+  const lastInput = useRef<TripInput | null>(null)
 
   const submit = useCallback(async (input: TripInput) => {
-    inflight.current?.abort()
-    const controller = new AbortController()
-    inflight.current = controller
+    // One analysis at a time. A ref, not state, so a double click or Enter before the
+    // re-render cannot start a second request (aborting would not stop server-side API use).
+    if (inflight.current) return
+    inflight.current = true
+    lastInput.current = input
     setLoading(true)
     setError(null)
     try {
-      const result = await analyzeTrip(input, controller.signal)
+      const result = await analyzeTrip(input)
       setAnalysis(result)
       setFocusedId(result.recommendation.route_id)
       setSelected(null)
       setHour(0)
     } catch (err) {
-      if (controller.signal.aborted) return
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     } finally {
-      if (inflight.current === controller) setLoading(false)
+      inflight.current = false
+      setLoading(false)
     }
   }, [])
+
+  const retry = useCallback(() => {
+    if (lastInput.current) submit(lastInput.current)
+  }, [submit])
 
   const focus = useCallback((id: string) => {
     setFocusedId(id)
@@ -104,7 +136,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app">
+    <div className="grid h-dvh grid-cols-[minmax(360px,420px)_1fr] max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-col">
       <Sidebar
         analysis={analysis}
         loading={loading}
@@ -112,10 +144,11 @@ export default function App() {
         focusedId={focusedId}
         selected={selected}
         onSubmit={submit}
+        onRetry={retry}
         onFocus={focus}
         onSelect={select}
       />
-      <main className="stage">
+      <main className="relative min-h-0 max-[900px]:order-first">
         <RouteMap
           analysis={analysis}
           focusedId={focusedId}

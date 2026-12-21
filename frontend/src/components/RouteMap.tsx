@@ -223,11 +223,16 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   const anchor = shownCp && map ? map.project([shownCp.lng, shownCp.lat]) : null
 
   return (
-    <div className="map-wrap">
-      <div ref={container} className="map" role="region" aria-label="Route map" />
-      {mapError && <p className="map-error" role="alert">{mapError}</p>}
+    <div className="absolute inset-0 max-[900px]:relative max-[900px]:h-[55dvh]">
+      {/* MapLibre forces position: relative on this element, so size it instead of positioning it. */}
+      <div ref={container} className="h-full w-full" role="region" aria-label="Route map" />
+      {mapError && (
+        <p role="alert" className="absolute top-3 left-3 rounded-md border-l-3 border-destructive bg-card px-3 py-2 text-sm">
+          {mapError}
+        </p>
+      )}
       {shownCp && anchor && shownRoute && (
-        <div className="card-anchor" style={{ transform: `translate(${anchor.x}px, ${anchor.y}px)` }}>
+        <div className="card-anchor pointer-events-none absolute top-0 left-0 z-20" style={{ transform: `translate(${anchor.x}px, ${anchor.y}px)` }}>
           <CheckpointCard
             routeId={shownRoute.id}
             checkpoint={shownCp}
