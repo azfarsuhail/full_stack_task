@@ -49,3 +49,22 @@ export function cameraForRoute(map: MapLibre, coords: Coord[], bearing: number, 
   const zoom = Math.min(Math.log2(scale / 512), map.getMaxZoom())
   return { center, zoom, bearing, offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2] as [number, number] }
 }
+
+export const WORLD_BOUNDS: [Coord, Coord] = [[-180, -85], [180, 85]]
+
+/** Lowest zoom at which the single world still covers the viewport's diagonal (any rotation, centred). */
+export function diagonalMinZoom(map: MapLibre): number {
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  return Math.log2(Math.hypot(w, h) / 512)
+}
+
+/**
+ * Panning limits while the map is rotated: the trip's box with a wide margin, kept inside the world.
+ * MapLibre's maxBounds assumes an unrotated viewport; keeping a rotated view near the trip stops its
+ * corners from reaching past the poles or the antimeridian.
+ */
+export function tripBounds(coords: Coord[]): [Coord, Coord] {
+  let w = 180, s = 85, e = -180, n = -85
+  for (const [lng, lat] of coords) { w = Math.min(w, lng); e = Math.max(e, lng); s = Math.min(s, lat); n = Math.max(n, lat) }
+  return [[Math.max(w - 25, -180), Math.max(s - 15, -85)], [Math.min(e + 25, 180), Math.min(n + 15, 85)]]
+}

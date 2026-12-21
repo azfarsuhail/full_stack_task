@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { memo, useEffect, useRef, useState } from 'react'
 import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
-import { type Coord, type Padding, bearingDeg, cameraForRoute } from '../map/camera'
+import { type Coord, type Padding, WORLD_BOUNDS, bearingDeg, cameraForRoute, diagonalMinZoom, tripBounds } from '../map/camera'
 import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus, highlightCheckpoint } from '../map/style'
 import { MAP_LEFT_INSET, isNarrow, prefersReducedMotion as reducedMotion } from '../layout'
 import { createTruckElement } from '../map/truck'
@@ -66,6 +66,8 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
   const instance = useRef<MapLibre | null>(null)
   const styleTheme = useRef(theme)
   const framed = useRef<{ analysis: Analysis; mode: Orientation } | null>(null)
+  // Extra zoom floor while rotated (see the framing effect); re-applied on resize.
+  const rotatedMinZoom = useRef<number | null>(null)
   // Destination-up is the default for every new trip; the toggle only applies to the trip it was set on.
   const [orientation, setOrientation] = useState<{ analysis: Analysis | null; mode: Orientation }>({ analysis: null, mode: 'destination' })
   const mode: Orientation = orientation.analysis === analysis ? orientation.mode : 'destination'
@@ -83,7 +85,21 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
       bounds: US_BOUNDS,
       fitBoundsOptions: { padding: framePadding(24, 24) },
       attributionControl: { compact: true },
+      // Rotation is programmatic only (the orientation toggle); no free rotate or tilt.
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      maxPitch: 0,
+      // One world, and the camera may not leave it, so no empty space ever shows beyond its edges.
+      renderWorldCopies: false,
+      maxBounds: WORLD_BOUNDS,
     })
+    map.touchZoomRotate.disableRotation()
+    map.keyboard.disableRotation()
+    // The world must cover the viewport's diagonal; while rotated, the trip's floor applies too.
+    const fitMinZoom = () => map.setMinZoom(Math.max(diagonalMinZoom(map), rotatedMinZoom.current ?? -Infinity))
+    fitMinZoom()
+    map.on('resize', fitMinZoom)
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     if (import.meta.env.DEV) Object.assign(window, { __map: map }) // for browser tests only
 
@@ -163,14 +179,37 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
   // Frame all routes for a new trip or a new orientation (not after a basemap swap, so the view holds).
   // Destination-up rotates the map so the origin -> destination bearing points to the top of the screen.
   useEffect(() => {
-    if (!map || !analysis) return
+    if (!map) return
+    const unlock = () => {
+      rotatedMinZoom.current = null
+      map.setMaxBounds(WORLD_BOUNDS)
+      map.setMinZoom(diagonalMinZoom(map))
+    }
+    if (!analysis) {
+      // No trip: always north up, whole world available.
+      framed.current = null
+      unlock()
+      if (map.getBearing() !== 0) map.easeTo({ bearing: 0, duration: reducedMotion() ? 0 : 600 })
+      return
+    }
     if (framed.current?.analysis === analysis && framed.current.mode === mode) return
     framed.current = { analysis, mode }
     const from: Coord = [analysis.origin.lng, analysis.origin.lat]
     const to: Coord = [analysis.destination.lng, analysis.destination.lat]
     const bearing = mode === 'destination' ? bearingDeg(from, to) : 0
     const coords = analysis.routes.flatMap((r) => r.geometry.coordinates)
-    map.easeTo({ ...cameraForRoute(map, coords, bearing, framePadding(60, DESKTOP_TIMELINE_PADDING)), duration: reducedMotion() ? 0 : 900 })
+    const camera = cameraForRoute(map, coords, bearing, framePadding(60, DESKTOP_TIMELINE_PADDING))
+    unlock()
+    map.easeTo({ ...camera, duration: reducedMotion() ? 0 : 900 })
+    if (mode === 'destination') {
+      // Once framed, keep the rotated view near the trip: one zoom level of slack, panning within a
+      // wide margin. Applied after the move so the limits never yank the camera mid-animation.
+      map.once('moveend', () => {
+        rotatedMinZoom.current = Math.max(diagonalMinZoom(map), camera.zoom - 1)
+        map.setMinZoom(rotatedMinZoom.current)
+        map.setMaxBounds(tripBounds(coords))
+      })
+    }
   }, [map, analysis, mode])
 
   useEffect(() => {
