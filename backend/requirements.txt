@@ -1,0 +1,12 @@
+Django>=6.1,<6.2
+djangorestframework>=3.18,<4
+django-cors-headers>=4.9,<5
+httpx>=0.29,<1
+python-dotenv>=1.2,<2
+whitenoise>=6.12,<7
+gunicorn>=27,<28
+
+# Tests
+pytest>=9,<10
+pytest-django>=4.14,<5
+respx>=0.23,<1
