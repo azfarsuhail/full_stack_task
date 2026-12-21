@@ -15,7 +15,11 @@ CORRIDOR_HALF_WIDTH_CELLS = 1
 
 
 def _grid_for(routes: list[Route], cell_deg: float) -> list[Coord]:
-    cell_m = cell_deg * 111_000
+    """`cell_deg` is the longitude step. Rows are spaced by cell_deg * cos(latitude), which makes
+    cells square on the ground and on a Web Mercator map, so heatmap kernels overlap evenly."""
+    mid_lat = sum(c[1] for r in routes for c in (r.coords[0], r.coords[-1])) / (2 * len(routes))
+    lat_deg = cell_deg * math.cos(math.radians(mid_lat))
+    cell_m = lat_deg * 111_000
     cells: dict[tuple[int, int], Coord] = {}
     for route in routes:
         steps = max(2, math.ceil(route.distance_m / cell_m))
@@ -27,8 +31,8 @@ def _grid_for(routes: list[Route], cell_deg: float) -> list[Coord]:
             side = perpendicular_unit(behind, ahead)
             for k in range(-CORRIDOR_HALF_WIDTH_CELLS, CORRIDOR_HALF_WIDTH_CELLS + 1):
                 lng, lat = offset_point(here, side[0] * cell_m * k, side[1] * cell_m * k)
-                cell = (round(lng / cell_deg), round(lat / cell_deg))
-                cells.setdefault(cell, (cell[0] * cell_deg, cell[1] * cell_deg))
+                cell = (round(lng / cell_deg), round(lat / lat_deg))
+                cells.setdefault(cell, (cell[0] * cell_deg, cell[1] * lat_deg))
     return list(cells.values())
 
 
