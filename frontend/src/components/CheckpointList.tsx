@@ -1,7 +1,7 @@
 import { Weight } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn, fieldLabel } from '@/lib/utils'
-import { formatTime } from '../risk'
+import { RISK_LABEL, formatTime } from '../risk'
 import type { RouteResult } from '../types'
 import { RiskBadge } from './RiskBadge'
 
@@ -36,6 +36,7 @@ export function CheckpointList({ route, selectedIndex, onSelect }: Props) {
                 key={cp.index}
                 tabIndex={0}
                 aria-current={selected ? 'true' : undefined}
+                aria-label={`Mile ${Math.round(cp.mile)}, ETA ${formatTime(cp.eta)}, ${RISK_LABEL[cp.final_risk]} risk${cp.load_override ? ', raised by load weight' : ''}`}
                 className={cn(
                   'h-11 cursor-pointer focus-visible:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                   selected && 'bg-primary/15 hover:bg-primary/20',
