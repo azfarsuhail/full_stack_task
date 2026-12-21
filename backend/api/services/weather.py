@@ -14,6 +14,9 @@ from .geo import Coord
 from .http import get_json
 
 LOCATIONS_PER_REQUEST = 50
+# Open-Meteo rejects bursts of parallel requests from one client ("Too many concurrent requests").
+MAX_CONCURRENT_REQUESTS = 2
+RETRY_DELAY_SECONDS = 1.5
 HOURLY_FIELDS = "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall"
 
 
@@ -98,7 +101,14 @@ async def _fetch_batch(client: httpx.AsyncClient, keys: list[tuple[float, float]
     }
     if settings.OPEN_METEO_API_KEY:
         params["apikey"] = settings.OPEN_METEO_API_KEY
-    data = await get_json(client, f"{settings.OPEN_METEO_BASE_URL}/v1/forecast", params, "The weather service")
+    url = f"{settings.OPEN_METEO_BASE_URL}/v1/forecast"
+    try:
+        data = await get_json(client, url, params, "The weather service")
+    except ProviderUnavailable as exc:
+        if "concurrent" not in exc.message.lower():
+            raise
+        await asyncio.sleep(RETRY_DELAY_SECONDS)
+        data = await get_json(client, url, params, "The weather service")
     if isinstance(data, dict) and data.get("error"):
         raise ProviderUnavailable(f"The weather service rejected the request: {data.get('reason', 'unknown')}")
     payloads = data if isinstance(data, list) else [data]
@@ -118,7 +128,13 @@ async def fetch_forecasts(
 
     missing = [key for key in keys if key not in result]
     batches = [missing[i : i + LOCATIONS_PER_REQUEST] for i in range(0, len(missing), LOCATIONS_PER_REQUEST)]
-    for fetched in await asyncio.gather(*(_fetch_batch(client, b, start, end) for b in batches)):
+    gate = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
+
+    async def limited(batch):
+        async with gate:
+            return await _fetch_batch(client, batch, start, end)
+
+    for fetched in await asyncio.gather(*(limited(b) for b in batches)):
         result.update(fetched)
         cache.set_many({cache_ids[key]: series for key, series in fetched.items()})
     return result

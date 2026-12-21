@@ -12,6 +12,13 @@ def make_client() -> httpx.AsyncClient:
     )
 
 
+def _reason(response: httpx.Response) -> str:
+    try:
+        return str(response.json().get("reason", "too many requests")).rstrip(".")
+    except ValueError:
+        return "too many requests"
+
+
 async def get_json(client: httpx.AsyncClient, url: str, params: dict, provider: str) -> dict:
     try:
         response = await client.get(url, params=params)
@@ -21,7 +28,7 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict, provider: 
         raise ProviderUnavailable(f"Could not reach {provider}.") from exc
 
     if response.status_code == 429:
-        raise ProviderUnavailable(f"{provider} rate limit reached. Wait a minute and retry.")
+        raise ProviderUnavailable(f"{provider} rate limit reached ({_reason(response)}). Wait and retry.")
     if response.status_code >= 500:
         raise ProviderUnavailable(f"{provider} returned an error ({response.status_code}).")
     try:
