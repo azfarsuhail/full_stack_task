@@ -406,9 +406,16 @@ input[type='range']::-moz-range-thumb {
 /* Narrow screens: map on top, controls below */
 @media (max-width: 900px) {
   .app { display: flex; flex-direction: column; height: auto; }
-  .stage { order: -1; height: 62dvh; flex: none; }
+  .stage { order: -1; flex: none; }
+  /* Timeline sits under the map instead of covering it. */
+  .map-wrap { position: relative; height: 55dvh; }
+  .timeline { position: static; margin: 8px; padding: 10px; }
   .sidebar { border-right: 0; overflow: visible; }
-  .timeline { left: 8px; right: 8px; bottom: 24px; padding: 10px; }
+  /* Pin the checkpoint card to the top of the map so it is never cut off at an edge. */
+  .card-anchor { transform: none !important; inset: 8px 8px auto 8px; }
+  .checkpoint-card { transform: none; width: auto; }
+  .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+  input[type='range'] { height: 44px; }
 }
 
 @media (max-width: 480px) {
