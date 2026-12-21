@@ -9,7 +9,7 @@ from .routing import Route, point_at_distance
 from .weather import HourlySeries, conditions_at, location_key
 
 HEATMAP_HOURS = 48
-MAX_POINTS = 180
+MAX_POINTS = 140
 # Corridor half-width, in grid cells, on each side of every route.
 CORRIDOR_HALF_WIDTH_CELLS = 1
 

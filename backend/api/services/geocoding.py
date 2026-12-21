@@ -32,11 +32,13 @@ async def search_places(client: httpx.AsyncClient, query: str, limit: int = 5) -
         {"q": query, "limit": limit, "lang": "en"},
         "The geocoding service",
     )
-    places = []
+    places: dict[str, Place] = {}
     for feature in data.get("features", []):
         lng, lat = feature["geometry"]["coordinates"][:2]
-        places.append(Place(label=_label(feature.get("properties", {})), lat=lat, lng=lng))
-    return places
+        label = _label(feature.get("properties", {}))
+        # OSM often has a city as a node, a boundary and a place; keep the first (best-ranked) one.
+        places.setdefault(label, Place(label=label, lat=lat, lng=lng))
+    return list(places.values())
 
 
 async def geocode(client: httpx.AsyncClient, query: str) -> Place:
