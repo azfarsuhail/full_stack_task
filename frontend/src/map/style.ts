@@ -1,6 +1,6 @@
 // Sources and layers this app draws on top of the basemap, and how focus changes them.
 import type { FeatureCollection } from 'geojson'
-import type { ExpressionSpecification, Map as MapLibre } from 'maplibre-gl'
+import type { ExpressionSpecification, FilterSpecification, Map as MapLibre } from 'maplibre-gl'
 import { HEATMAP_COLOR, HEATMAP_INTENSITY, RISK_MATCH, isFocused, routeColor } from './layers'
 
 export const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -57,6 +57,23 @@ export function addAppLayers(map: MapLibre) {
       'circle-radius': 4,
     },
   })
+  // Ring around the selected checkpoint, so its card can be matched to a dot even when the card is pinned away from it.
+  map.addLayer({
+    id: 'checkpoint-selected',
+    type: 'circle',
+    source: 'checkpoints',
+    filter: NOTHING,
+    paint: { 'circle-radius': 12, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 },
+  })
+}
+
+const NOTHING: FilterSpecification = ['==', ['get', 'index'], -1]
+
+export function highlightCheckpoint(map: MapLibre, selection: { routeId: string; index: number } | null) {
+  map.setFilter(
+    'checkpoint-selected',
+    selection ? ['all', ['==', ['get', 'routeId'], selection.routeId], ['==', ['get', 'index'], selection.index]] : NOTHING,
+  )
 }
 
 /** Draw the focused route on top and thicker, with full-size checkpoints; dim the rest. */

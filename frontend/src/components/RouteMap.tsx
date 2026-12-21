@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { memo, useEffect, useRef, useState } from 'react'
 import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
-import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus } from '../map/style'
+import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus, highlightCheckpoint } from '../map/style'
 import type { Analysis } from '../types'
 import { CheckpointCard } from './CheckpointCard'
 
@@ -138,6 +138,10 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
       truck.current?.setLngLat(positionAt(route, at)).addTo(map)
     }
   }, [map, analysis, hour, focusedId])
+
+  useEffect(() => {
+    if (map) highlightCheckpoint(map, selected)
+  }, [map, selected, analysis])
 
   // Selecting a checkpoint makes sure both it and its card are visible.
   useEffect(() => {
