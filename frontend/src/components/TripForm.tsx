@@ -64,7 +64,7 @@ export function TripForm({ loading, onSubmit }: Props) {
             value={departure}
             required
             // Focus on the native calendar button only matches :focus-within on the input.
-            className="h-11 rounded-xl [color-scheme:dark] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+            className="h-11 rounded-xl dark:[color-scheme:dark] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
             onChange={(e) => setDeparture(e.target.value)}
           />
         </div>

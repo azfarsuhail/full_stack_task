@@ -47,7 +47,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
       aria-label="Forecast timeline"
       // Desktop: a floating bar centred in the map area right of the panel, lifted clear of the map credit.
       style={{ '--map-left': `${MAP_LEFT_INSET}px` } as React.CSSProperties}
-      className="absolute right-4 bottom-10 left-(--map-left) z-10 mx-auto grid max-w-4xl grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-2xl border bg-background/90 px-4 py-3 shadow-2xl shadow-black/50 backdrop-blur-md min-[901px]:grid-cols-[auto_1fr_10rem] max-[900px]:static max-[900px]:m-2 max-[900px]:rounded-xl"
+      className="absolute right-4 bottom-10 left-(--map-left) z-10 mx-auto grid max-w-4xl grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-2xl border bg-background/90 px-4 py-3 shadow-2xl shadow-black/10 backdrop-blur-md dark:shadow-black/50 min-[901px]:grid-cols-[auto_1fr_10rem] max-[900px]:static max-[900px]:m-2 max-[900px]:rounded-xl"
     >
       <Button
         size="icon"
@@ -116,7 +116,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
           </li>
         ))}
         <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full border-2 border-white bg-[#3fb950]" aria-hidden="true" />
+          <span className="size-2.5 rounded-full border-2 border-foreground bg-[#3fb950]" aria-hidden="true" />
           Raised by load weight
         </li>
         <li className="flex items-center gap-1.5">
@@ -124,7 +124,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
           Selected
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-white outline-1 outline-offset-1 outline-white" aria-hidden="true" />
+          <span className="size-2.5 rounded-full bg-foreground outline-1 outline-offset-1 outline-foreground" aria-hidden="true" />
           Truck at this hour
         </li>
       </ul>

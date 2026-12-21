@@ -1,14 +1,23 @@
 // Sources and layers this app draws on top of the basemap, and how focus changes them.
 import type { FeatureCollection } from 'geojson'
 import type { ExpressionSpecification, FilterSpecification, Map as MapLibre } from 'maplibre-gl'
-import { HEATMAP_COLOR, HEATMAP_INTENSITY, RISK_MATCH, isFocused, routeColor } from './layers'
+import { HEATMAP_INTENSITY, heatmapColor, RISK_MATCH, isFocused, routeColor } from './layers'
 
 export const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 export const SOURCES = ['heat', 'routes', 'checkpoints'] as const
 /** Layers that respond to the pointer: wide invisible route hit-lines and checkpoint dots. */
 export const INTERACTIVE_LAYERS = ['route-hit', 'checkpoints'] as const
 
-export function addAppLayers(map: MapLibre) {
+/** Colours that must contrast with the basemap flip with the theme. */
+const THEMED = {
+  dark: { casing: '#05080a', markerEdge: '#05080a', overrideEdge: '#ffffff' },
+  light: { casing: '#ffffff', markerEdge: '#ffffff', overrideEdge: '#0b0b0d' },
+} as const
+
+/** Add our sources and layers. Safe to call again after a basemap swap (setStyle drops them). */
+export function addAppLayers(map: MapLibre, theme: 'dark' | 'light') {
+  if (map.getSource('routes')) return
+  const c = THEMED[theme]
   // Heatmap and routes sit under place labels so city names stay readable.
   const firstLabel = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
   for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: EMPTY })
@@ -18,7 +27,7 @@ export function addAppLayers(map: MapLibre) {
       id: 'heat',
       type: 'heatmap',
       source: 'heat',
-      paint: { 'heatmap-weight': 0, 'heatmap-intensity': HEATMAP_INTENSITY, 'heatmap-color': HEATMAP_COLOR, 'heatmap-opacity': 0.9 },
+      paint: { 'heatmap-weight': 0, 'heatmap-intensity': HEATMAP_INTENSITY, 'heatmap-color': heatmapColor(theme), 'heatmap-opacity': 0.9 },
     },
     firstLabel,
   )
@@ -28,7 +37,7 @@ export function addAppLayers(map: MapLibre) {
       type: 'line',
       source: 'routes',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#05080a', 'line-width': 7, 'line-opacity': 0.7 },
+      paint: { 'line-color': c.casing, 'line-width': 7, 'line-opacity': 0.7 },
     },
     firstLabel,
   )
@@ -38,7 +47,7 @@ export function addAppLayers(map: MapLibre) {
       type: 'line',
       source: 'routes',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': routeColor(), 'line-width': 3, 'line-opacity': 0.6 },
+      paint: { 'line-color': routeColor(theme), 'line-width': 3, 'line-opacity': 0.6 },
     },
     firstLabel,
   )
@@ -52,7 +61,7 @@ export function addAppLayers(map: MapLibre) {
     source: 'checkpoints',
     paint: {
       'circle-color': RISK_MATCH,
-      'circle-stroke-color': ['case', ['get', 'override'], '#ffffff', '#05080a'],
+      'circle-stroke-color': ['case', ['get', 'override'], c.overrideEdge, c.markerEdge],
       'circle-stroke-width': ['case', ['get', 'override'], 2.5, 1.5],
       'circle-radius': 4,
     },

@@ -1,9 +1,10 @@
-import { CircleAlert, Loader2, RotateCcw, Truck } from 'lucide-react'
+import { CircleAlert, Loader2, Moon, RotateCcw, Sun, Truck } from 'lucide-react'
 import { memo, useCallback, useRef, useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ApiError, analyzeTrip } from './api'
+import { type Theme, useTheme } from './hooks/useTheme'
 import { GUTTER, PANEL_WIDTH, isNarrow, prefersReducedMotion } from './layout'
 import { CheckpointList } from './components/CheckpointList'
 import { ForecastTimeline } from './components/ForecastTimeline'
@@ -23,6 +24,8 @@ const Sidebar = memo(function Sidebar({
   onRetry,
   onFocus,
   onSelect,
+  theme,
+  onToggleTheme,
 }: {
   analysis: Analysis | null
   loading: boolean
@@ -33,22 +36,33 @@ const Sidebar = memo(function Sidebar({
   onRetry: () => void
   onFocus: (id: string) => void
   onSelect: (selection: Selection | null) => void
+  theme: Theme
+  onToggleTheme: () => void
 }) {
   const focused = analysis?.routes.find((r) => r.id === focusedId)
   return (
     <aside
       // Desktop: a floating card over the full-bleed map that scrolls inside itself. Phones: stacked, full width.
       style={{ '--panel-w': `${PANEL_WIDTH}px`, '--gutter': `${GUTTER}px` } as React.CSSProperties}
-      className="relative z-20 flex flex-col gap-5 bg-card px-5 pt-5 pb-8 min-[901px]:absolute min-[901px]:top-(--gutter) min-[901px]:left-(--gutter) min-[901px]:max-h-[calc(100dvh-var(--gutter)*2)] min-[901px]:w-(--panel-w) min-[901px]:overflow-y-auto min-[901px]:rounded-2xl min-[901px]:border min-[901px]:bg-background/90 min-[901px]:pb-5 min-[901px]:shadow-2xl min-[901px]:shadow-black/50 min-[901px]:backdrop-blur-md"
+      className="relative z-20 flex flex-col gap-5 bg-card px-5 pt-5 pb-8 min-[901px]:absolute min-[901px]:top-(--gutter) min-[901px]:left-(--gutter) min-[901px]:max-h-[calc(100dvh-var(--gutter)*2)] min-[901px]:w-(--panel-w) min-[901px]:overflow-y-auto min-[901px]:rounded-2xl min-[901px]:border min-[901px]:bg-background/90 min-[901px]:pb-5 min-[901px]:shadow-2xl min-[901px]:shadow-black/10 min-[901px]:dark:shadow-black/50 min-[901px]:backdrop-blur-md"
     >
       <header className="flex items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground" aria-hidden="true">
           <Truck className="size-5" />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg leading-tight font-bold tracking-tight">Weather-aware routing</h1>
           <p className="text-sm text-muted-foreground">Forecast risk at the hour your truck arrives.</p>
         </div>
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-11 shrink-0 rounded-full"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+        </Button>
       </header>
       <TripForm loading={loading} onSubmit={onSubmit} />
       {error && (
@@ -102,6 +116,7 @@ export default function App() {
   const [hour, setHour] = useState(0)
   const inflight = useRef(false)
   const lastInput = useRef<TripInput | null>(null)
+  const { theme, toggle: toggleTheme } = useTheme()
 
   const submit = useCallback(async (input: TripInput) => {
     // One analysis at a time. A ref, not state, so a double click or Enter before the
@@ -153,10 +168,13 @@ export default function App() {
         onRetry={retry}
         onFocus={focus}
         onSelect={select}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
       {/* Phones: form first until there is something to show on the map, then the map leads. */}
       <main className={cn('relative min-[901px]:absolute min-[901px]:inset-0', analysis && 'max-[900px]:order-first')}>
         <RouteMap
+          theme={theme}
           analysis={analysis}
           focusedId={focusedId}
           hour={hour}

@@ -38,6 +38,29 @@
   --radius-xl: calc(var(--radius) * 1.4);
 }
 
+:root {
+  /* Light: white surfaces, charcoal text, slate secondary text, Electric Blue primary. */
+  --background: oklch(1 0 0);            /* #FFFFFF */
+  --foreground: oklch(0.13 0.004 286);   /* #0B0B0D */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.13 0.004 286);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.13 0.004 286);
+  --primary: oklch(0.546 0.215 262.9);   /* #2563EB */
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286);   /* #F4F4F5 */
+  --secondary-foreground: oklch(0.13 0.004 286);
+  --muted: oklch(0.94 0.002 286);
+  --muted-foreground: oklch(0.442 0.017 286); /* #52525B */
+  --accent: oklch(0.93 0.004 286);
+  --accent-foreground: oklch(0.13 0.004 286);
+  --destructive: oklch(0.577 0.215 27);  /* #DC2626 */
+  --border: oklch(0.928 0.006 265);      /* #E5E7EB */
+  --input: oklch(0.87 0.006 286);
+  --ring: oklch(0.623 0.188 259.8);      /* #3B82F6 */
+  --radius: 0.75rem;
+}
+
 .dark {
   /* Near-black neutral surfaces, white text, Electric Blue primary. Risk colours live in src/risk.ts. */
   --background: oklch(0.13 0.004 286);   /* #0B0B0D */
@@ -82,9 +105,10 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  /* Theme-inverse dot so the truck contrasts with both basemaps. */
+  background: var(--foreground);
   border: 3px solid var(--background);
-  box-shadow: 0 0 0 1px #fff;
+  box-shadow: 0 0 0 1px var(--foreground);
   pointer-events: none;
 }
 .maplibregl-ctrl-attrib { font-size: 11px; }

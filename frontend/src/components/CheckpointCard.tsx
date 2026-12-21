@@ -14,7 +14,7 @@ interface Props {
 }
 
 export function CheckpointCard({ routeId, checkpoint: cp, below = false, onClose }: Props) {
-  const driver = (name: Checkpoint['drivers'][number]) => cn(cp.drivers.includes(name) && 'font-semibold text-white')
+  const driver = (name: Checkpoint['drivers'][number]) => cn(cp.drivers.includes(name) && 'font-semibold text-foreground')
   return (
     <div
       role="dialog"
@@ -54,7 +54,7 @@ export function CheckpointCard({ routeId, checkpoint: cp, below = false, onClose
         <dd className={cn('font-mono', driver('snow'))}>{cp.snow_in_hr.toFixed(2)} in/hr</dd>
       </dl>
       {cp.load_override && (
-        <p className="mt-2.5 flex gap-2 rounded-md border-l-3 border-amber-300 bg-amber-950/60 p-2 text-xs text-amber-100">
+        <p className="mt-2.5 flex gap-2 rounded-md border-l-3 border-amber-500 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-300 dark:bg-amber-950/60 dark:text-amber-100">
           <Weight className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>
             Load weight raised this from {RISK_LABEL[cp.base_risk]} to {RISK_LABEL[cp.final_risk]}. {cp.override_reason}

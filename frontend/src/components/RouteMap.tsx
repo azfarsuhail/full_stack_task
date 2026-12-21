@@ -5,12 +5,16 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
 import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus, highlightCheckpoint } from '../map/style'
 import { MAP_LEFT_INSET, isNarrow, prefersReducedMotion as reducedMotion } from '../layout'
+import type { Theme } from '../hooks/useTheme'
 import type { Analysis } from '../types'
 import { CheckpointCard } from './CheckpointCard'
 
 setWorkerUrl(workerUrl)
 
-const BASEMAP = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const BASEMAP: Record<Theme, string> = {
+  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+}
 
 export interface Selection {
   routeId: string
@@ -18,6 +22,7 @@ export interface Selection {
 }
 
 interface Props {
+  theme: Theme
   analysis: Analysis | null
   focusedId: string
   hour: number
@@ -39,7 +44,7 @@ const CARD_CLEARANCE = 240 // room the tallest card needs above its marker
 // The desktop timeline floats over the bottom of the map (about 135 px tall, 40 px up).
 const DESKTOP_TIMELINE_PADDING = 200
 
-function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSelect }: Props) {
+function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
   // Set once the style has loaded, so every effect below can assume sources and layers exist.
   const [map, setMap] = useState<MapLibre | null>(null)
@@ -49,6 +54,10 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
 
   // A DOM marker moves with a CSS transform; a GeoJSON source would re-tile on the worker every frame.
   const truck = useRef<Marker | null>(null)
+  // The MapLibre instance itself; `map` state above is only set while our layers exist.
+  const instance = useRef<MapLibre | null>(null)
+  const styleTheme = useRef(theme)
+  const framed = useRef<Analysis | null>(null)
   // Map listeners are bound once; they read the latest handlers through this ref.
   const handlers = useRef({ onFocusRoute, onSelect })
   useEffect(() => {
@@ -59,7 +68,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   useEffect(() => {
     const map = new MapLibre({
       container: container.current!,
-      style: BASEMAP,
+      style: BASEMAP[theme],
       bounds: US_BOUNDS,
       fitBoundsOptions: { padding: framePadding(24, 24) },
       attributionControl: { compact: true },
@@ -75,7 +84,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
 
     map.on('load', () => {
       setMapError(null)
-      addAppLayers(map)
+      addAppLayers(map, styleTheme.current)
       map.on('click', 'route-hit', (e) => {
         const id = e.features?.[0]?.properties?.id
         if (id) handlers.current.onFocusRoute(id)
@@ -102,14 +111,32 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     truckEl.setAttribute('aria-hidden', 'true')
     truck.current = new Marker({ element: truckEl })
 
+    instance.current = map
     return () => {
       setMap(null)
       truck.current?.remove()
       map.remove()
+      instance.current = null
     }
+    // Created once; theme changes swap the style below instead of rebuilding the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // New analysis: load all data once and frame the routes.
+  // Theme: swap the basemap. setStyle drops our layers, so mark the map not-ready, re-add them when
+  // the new style loads, and let every data effect below re-run against the fresh layers.
+  useEffect(() => {
+    const m = instance.current
+    if (!m || styleTheme.current === theme) return
+    styleTheme.current = theme
+    setMap(null)
+    m.once('style.load', () => {
+      addAppLayers(m, theme)
+      setMap(m)
+    })
+    m.setStyle(BASEMAP[theme])
+  }, [theme])
+
+  // Load the analysis into our sources (again after a basemap swap); frame routes only for a new analysis.
   useEffect(() => {
     if (!map) return
     const source = (id: (typeof SOURCES)[number]) => map.getSource(id) as GeoJSONSource
@@ -123,6 +150,8 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     source('heat').setData(heatmapGeoJSON(analysis.heatmap))
     map.setPaintProperty('heat', 'heatmap-radius', heatmapRadius(analysis.heatmap.cell_deg))
 
+    if (framed.current === analysis) return
+    framed.current = analysis
     const bounds = new LngLatBounds()
     for (const route of analysis.routes) for (const c of route.geometry.coordinates) bounds.extend(c)
     map.fitBounds(bounds, { padding: framePadding(60, DESKTOP_TIMELINE_PADDING), duration: reducedMotion() ? 0 : 900 })

@@ -5,7 +5,6 @@ import type { Analysis, Heatmap, RouteResult } from '../types'
 
 // Route highlight matches the UI primary (tracking blue), brightened for thin lines on a dark map.
 export const ACCENT = '#4f8ef7'
-const ROUTE_IDLE = '#aeb9c2'
 
 export function routesGeoJSON(analysis: Analysis): FeatureCollection {
   return {
@@ -72,17 +71,21 @@ export function heatmapRadius(cellDeg: number): ExpressionSpecification {
 export const HEATMAP_INTENSITY = 1.6
 
 // Density maps onto the same tier edges as the backend intensity (0.25 per tier).
-export const HEATMAP_COLOR: ExpressionSpecification = [
-  'interpolate',
-  ['linear'],
-  ['heatmap-density'],
-  0, 'rgba(0,0,0,0)',
-  0.12, 'rgba(63,185,80,0)',
-  0.25, hexAlpha(RISK_COLOR.moderate, 0.45),
-  0.5, hexAlpha(RISK_COLOR.high, 0.6),
-  0.75, hexAlpha(RISK_COLOR.severe, 0.7),
-  1, hexAlpha(RISK_COLOR.no_travel, 0.8),
-]
+// Same tier stops in both themes; the light basemap needs stronger alpha for the wash to read.
+export function heatmapColor(theme: 'dark' | 'light'): ExpressionSpecification {
+  const [m, h, s, n] = theme === 'dark' ? [0.45, 0.6, 0.7, 0.8] : [0.6, 0.72, 0.8, 0.88]
+  return [
+    'interpolate',
+    ['linear'],
+    ['heatmap-density'],
+    0, 'rgba(0,0,0,0)',
+    0.12, 'rgba(63,185,80,0)',
+    0.25, hexAlpha(RISK_COLOR.moderate, m),
+    0.5, hexAlpha(RISK_COLOR.high, h),
+    0.75, hexAlpha(RISK_COLOR.severe, s),
+    1, hexAlpha(RISK_COLOR.no_travel, n),
+  ]
+}
 
 function hexAlpha(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16)
@@ -100,8 +103,9 @@ export const RISK_MATCH: ExpressionSpecification = [
   '#888',
 ]
 
-export function routeColor(): ExpressionSpecification {
-  return ['case', ['get', 'recommended'], ACCENT, ROUTE_IDLE]
+// Non-recommended routes: light grey on the dark basemap, slate on the light one.
+export function routeColor(theme: 'dark' | 'light'): ExpressionSpecification {
+  return ['case', ['get', 'recommended'], ACCENT, theme === 'dark' ? '#aeb9c2' : '#52525b']
 }
 
 export function isFocused(key: string, focusedId: string): ExpressionSpecification {
