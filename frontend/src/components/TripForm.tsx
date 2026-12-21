@@ -43,8 +43,15 @@ export function TripForm({ loading, onSubmit }: Props) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} aria-busy={loading}>
-      <PlaceInput label="Origin" placeholder="City or address" value={origin} onChange={setOrigin} />
-      <PlaceInput label="Destination" placeholder="City or address" value={destination} onChange={setDestination} />
+      {/* Pickup / drop-off style box: hollow circle for origin, solid square for destination. */}
+      <div className="relative rounded-xl border bg-input/30 py-1 pr-3 pl-11">
+        <span className="pointer-events-none absolute top-[1.375rem] left-4 size-3 rounded-full border-2 border-foreground" aria-hidden="true" />
+        <span className="pointer-events-none absolute top-[2.25rem] bottom-[2.25rem] left-[1.3rem] w-px bg-foreground/40" aria-hidden="true" />
+        <span className="pointer-events-none absolute bottom-[1.375rem] left-4 size-3 bg-foreground" aria-hidden="true" />
+        <PlaceInput bare label="Origin" placeholder="Origin city or address" value={origin} onChange={setOrigin} />
+        <div className="h-px bg-border" aria-hidden="true" />
+        <PlaceInput bare label="Destination" placeholder="Destination city or address" value={destination} onChange={setDestination} />
+      </div>
 
       <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-1.5">
@@ -57,7 +64,7 @@ export function TripForm({ loading, onSubmit }: Props) {
             value={departure}
             required
             // Focus on the native calendar button only matches :focus-within on the input.
-            className="h-11 [color-scheme:dark] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+            className="h-11 rounded-xl [color-scheme:dark] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
             onChange={(e) => setDeparture(e.target.value)}
           />
         </div>
@@ -74,7 +81,7 @@ export function TripForm({ loading, onSubmit }: Props) {
             step={500}
             value={load}
             required
-            className="h-11 font-mono"
+            className="h-11 rounded-xl font-mono"
             onChange={(e) => setLoad(e.target.value)}
           />
         </div>
@@ -86,10 +93,9 @@ export function TripForm({ loading, onSubmit }: Props) {
         </span>
         <ToggleGroup
           type="single"
-          variant="outline"
           spacing={0}
           aria-labelledby="interval-label"
-          className="w-full"
+          className="w-full divide-x divide-border overflow-hidden rounded-xl border"
           value={String(interval)}
           // Radix lets a single group be cleared; an interval is always required, so ignore that.
           onValueChange={(v) => v && setIntervalMiles(Number(v) as TripInput['interval_miles'])}
@@ -106,7 +112,7 @@ export function TripForm({ loading, onSubmit }: Props) {
         </ToggleGroup>
       </div>
 
-      <Button type="submit" size="lg" className="h-11 text-sm font-semibold" disabled={loading}>
+      <Button type="submit" size="lg" className="h-12 rounded-xl text-[0.95rem] font-semibold shadow-lg shadow-primary/25" disabled={loading}>
         {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Route aria-hidden="true" />}
         {loading ? 'Checking routes and weather…' : 'Compare routes'}
       </Button>

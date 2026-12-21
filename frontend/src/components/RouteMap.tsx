@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { memo, useEffect, useRef, useState } from 'react'
 import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
 import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus, highlightCheckpoint } from '../map/style'
+import { MAP_LEFT_INSET, isNarrow, prefersReducedMotion as reducedMotion } from '../layout'
 import type { Analysis } from '../types'
 import { CheckpointCard } from './CheckpointCard'
 
@@ -25,14 +26,18 @@ interface Props {
   onSelect: (selection: Selection | null) => void
 }
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-// Matches the CSS breakpoint where the checkpoint card is pinned over the top of the map.
-const narrowScreen = () => window.matchMedia('(max-width: 900px)').matches
+// Continental US, so the first screen is already about US trucking.
+const US_BOUNDS: [[number, number], [number, number]] = [[-124.8, 24.4], [-66.9, 49.4]]
+
+/** Map padding that keeps framed content out from under the floating desktop panel. */
+function framePadding(extra: number, bottom: number) {
+  return isNarrow() ? extra : { top: extra, right: extra, bottom, left: MAP_LEFT_INSET + extra }
+}
 // Desktop card placement: keep it inside the map, and flip it below markers too close to the top.
 const CARD_HALF_WIDTH = 130 + 8 // half of the 260 px card plus an edge margin
 const CARD_CLEARANCE = 240 // room the tallest card needs above its marker
-// The desktop timeline floats over the bottom of the map (about 130 px tall, 40 px up).
-const DESKTOP_TIMELINE_PADDING = 190
+// The desktop timeline floats over the bottom of the map (about 135 px tall, 40 px up).
+const DESKTOP_TIMELINE_PADDING = 200
 
 function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
@@ -55,8 +60,8 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     const map = new MapLibre({
       container: container.current!,
       style: BASEMAP,
-      center: [-96, 38.5],
-      zoom: 3.4,
+      bounds: US_BOUNDS,
+      fitBoundsOptions: { padding: framePadding(24, 24) },
       attributionControl: { compact: true },
     })
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
@@ -120,8 +125,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
 
     const bounds = new LngLatBounds()
     for (const route of analysis.routes) for (const c of route.geometry.coordinates) bounds.extend(c)
-    const bottom = narrowScreen() ? 40 : DESKTOP_TIMELINE_PADDING
-    map.fitBounds(bounds, { padding: { top: 60, bottom, left: 60, right: 60 }, duration: reducedMotion() ? 0 : 900 })
+    map.fitBounds(bounds, { padding: framePadding(60, DESKTOP_TIMELINE_PADDING), duration: reducedMotion() ? 0 : 900 })
   }, [map, analysis])
 
   useEffect(() => {
@@ -149,7 +153,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     const cp = analysis.routes.find((r) => r.id === selected.routeId)?.checkpoints[selected.index]
     if (!cp) return
     const duration = reducedMotion() ? 0 : 600
-    if (narrowScreen()) {
+    if (isNarrow()) {
       // The card covers the top of the map here: bring the map on screen (rows sit far below it)
       // and park the marker in the lower part, clear of the card.
       if (container.current && container.current.getBoundingClientRect().top < 0) {
@@ -165,7 +169,9 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   const shownRoute = shown && analysis?.routes.find((r) => r.id === shown.routeId)
   const shownCp = shownRoute ? shownRoute.checkpoints[shown.index] : null
   const anchor = shownCp && map ? map.project([shownCp.lng, shownCp.lat]) : null
-  const cardX = anchor && map ? Math.min(Math.max(anchor.x, CARD_HALF_WIDTH), map.getContainer().clientWidth - CARD_HALF_WIDTH) : 0
+  // Keep the floating card inside the visible map: right of the desktop panel, left of the map edge.
+  const cardMinX = (isNarrow() ? 0 : MAP_LEFT_INSET) + CARD_HALF_WIDTH
+  const cardX = anchor && map ? Math.min(Math.max(anchor.x, cardMinX), map.getContainer().clientWidth - CARD_HALF_WIDTH) : 0
 
   return (
     <div className="absolute inset-0 max-[900px]:relative max-[900px]:h-[55dvh]">

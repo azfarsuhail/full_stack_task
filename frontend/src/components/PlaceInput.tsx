@@ -2,7 +2,7 @@ import { Loader2, MapPin } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { fieldLabel } from '@/lib/utils'
+import { cn, fieldLabel } from '@/lib/utils'
 import { searchPlaces } from '../api'
 import type { Place, PlaceQuery } from '../types'
 
@@ -11,11 +11,13 @@ interface Props {
   value: PlaceQuery
   onChange: (value: PlaceQuery) => void
   placeholder: string
+  /** Borderless input with a screen-reader-only label, for use inside a shared container. */
+  bare?: boolean
 }
 
 const DEBOUNCE_MS = 250
 
-export function PlaceInput({ label, value, onChange, placeholder }: Props) {
+export function PlaceInput({ label, value, onChange, placeholder, bare = false }: Props) {
   const id = useId()
   const listId = `${id}-list`
   const [results, setResults] = useState<Place[]>([])
@@ -83,8 +85,8 @@ export function PlaceInput({ label, value, onChange, placeholder }: Props) {
   const expanded = open && results.length > 0
 
   return (
-    <div className="relative flex flex-col gap-1.5">
-      <Label htmlFor={id} className={fieldLabel}>
+    <div className={cn('relative flex flex-col', !bare && 'gap-1.5')}>
+      <Label htmlFor={id} className={bare ? 'sr-only' : fieldLabel}>
         {label}
       </Label>
       <div className="relative">
@@ -101,7 +103,10 @@ export function PlaceInput({ label, value, onChange, placeholder }: Props) {
           placeholder={placeholder}
           value={query}
           required
-          className="h-11 pr-24"
+          className={cn(
+            'h-11 pr-24',
+            bare && 'rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:shadow-[inset_0_-2px_0_var(--color-ring)] dark:bg-transparent',
+          )}
           onChange={(e) => onChange({ label: e.target.value })}
           onKeyDown={onKeyDown}
           onFocus={() => results.length && setOpen(true)}

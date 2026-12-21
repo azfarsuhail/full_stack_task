@@ -57,23 +57,33 @@ export function addAppLayers(map: MapLibre) {
       'circle-radius': 4,
     },
   })
-  // Ring around the selected checkpoint, so its card can be matched to a dot even when the card is pinned away from it.
+  // Electric Blue halo + ring around the selected checkpoint, distinct from the white load-override border,
+  // so its card can be matched to a dot even when the card is pinned away from it.
+  map.addLayer({
+    id: 'checkpoint-selected-halo',
+    type: 'circle',
+    source: 'checkpoints',
+    filter: NOTHING,
+    paint: { 'circle-radius': 18, 'circle-color': SELECTED_BLUE, 'circle-opacity': 0.22, 'circle-blur': 0.4 },
+  })
   map.addLayer({
     id: 'checkpoint-selected',
     type: 'circle',
     source: 'checkpoints',
     filter: NOTHING,
-    paint: { 'circle-radius': 12, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 },
+    paint: { 'circle-radius': 12, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': SELECTED_BLUE, 'circle-stroke-width': 3 },
   })
 }
+
+const SELECTED_BLUE = '#3b82f6'
 
 const NOTHING: FilterSpecification = ['==', ['get', 'index'], -1]
 
 export function highlightCheckpoint(map: MapLibre, selection: { routeId: string; index: number } | null) {
-  map.setFilter(
-    'checkpoint-selected',
-    selection ? ['all', ['==', ['get', 'routeId'], selection.routeId], ['==', ['get', 'index'], selection.index]] : NOTHING,
-  )
+  const filter: FilterSpecification = selection
+    ? ['all', ['==', ['get', 'routeId'], selection.routeId], ['==', ['get', 'index'], selection.index]]
+    : NOTHING
+  for (const layer of ['checkpoint-selected-halo', 'checkpoint-selected']) map.setFilter(layer, filter)
 }
 
 /** Draw the focused route on top and thicker, with full-size checkpoints; dim the rest. */

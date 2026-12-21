@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ApiError, analyzeTrip } from './api'
+import { GUTTER, PANEL_WIDTH, isNarrow, prefersReducedMotion } from './layout'
 import { CheckpointList } from './components/CheckpointList'
 import { ForecastTimeline } from './components/ForecastTimeline'
 import { RouteCards } from './components/RouteCards'
@@ -35,21 +36,23 @@ const Sidebar = memo(function Sidebar({
 }) {
   const focused = analysis?.routes.find((r) => r.id === focusedId)
   return (
-    <aside className="flex flex-col gap-5 overflow-y-auto border-r bg-card px-5 pt-5 pb-8 max-[900px]:overflow-visible max-[900px]:border-r-0">
-      <header className="flex gap-3">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-primary/15 text-primary" aria-hidden="true">
+    <aside
+      // Desktop: a floating card over the full-bleed map that scrolls inside itself. Phones: stacked, full width.
+      style={{ '--panel-w': `${PANEL_WIDTH}px`, '--gutter': `${GUTTER}px` } as React.CSSProperties}
+      className="relative z-20 flex flex-col gap-5 bg-card px-5 pt-5 pb-8 min-[901px]:absolute min-[901px]:top-(--gutter) min-[901px]:left-(--gutter) min-[901px]:max-h-[calc(100dvh-var(--gutter)*2)] min-[901px]:w-(--panel-w) min-[901px]:overflow-y-auto min-[901px]:rounded-2xl min-[901px]:border min-[901px]:bg-background/90 min-[901px]:pb-5 min-[901px]:shadow-2xl min-[901px]:shadow-black/50 min-[901px]:backdrop-blur-md"
+    >
+      <header className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground" aria-hidden="true">
           <Truck className="size-5" />
         </span>
         <div>
-          <h1 className="text-lg font-semibold">Weather-aware truck routing</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Three routes, scored on forecast wind, rain and snow at the hour your truck reaches each point.
-          </p>
+          <h1 className="text-lg leading-tight font-bold tracking-tight">Weather-aware routing</h1>
+          <p className="text-sm text-muted-foreground">Forecast risk at the hour your truck arrives.</p>
         </div>
       </header>
       <TripForm loading={loading} onSubmit={onSubmit} />
       {error && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="rounded-xl">
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-col items-start gap-2.5">
             <span>{error}</span>
@@ -62,7 +65,7 @@ const Sidebar = memo(function Sidebar({
       )}
       {loading && (
         // shadcn's Alert defaults to role="alert"; progress is polite status, not an interruption.
-        <Alert role="status" className="border-primary/40">
+        <Alert role="status" className="rounded-xl border-primary/40">
           <Loader2 className="animate-spin text-primary" aria-hidden="true" />
           <AlertDescription className="text-foreground">
             Routing, sampling checkpoints and pulling forecasts. Long trips take up to 15 seconds.
@@ -70,7 +73,7 @@ const Sidebar = memo(function Sidebar({
         </Alert>
       )}
       {!analysis && !loading && !error && (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
           Enter a trip to see three routes, their weather risk along the way, and which one to take.
         </p>
       )}
@@ -112,10 +115,7 @@ export default function App() {
       const result = await analyzeTrip(input)
       setAnalysis(result)
       // On phones the map moves above the form once there are results; bring it into view.
-      if (window.matchMedia('(max-width: 900px)').matches) {
-        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
-      }
+      if (isNarrow()) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
       setFocusedId(result.recommendation.route_id)
       setSelected(null)
       setHour(0)
@@ -142,7 +142,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="grid h-dvh grid-cols-[minmax(360px,420px)_1fr] max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-col">
+    <div className="relative flex flex-col bg-background min-[901px]:h-dvh min-[901px]:overflow-hidden">
       <Sidebar
         analysis={analysis}
         loading={loading}
@@ -155,7 +155,7 @@ export default function App() {
         onSelect={select}
       />
       {/* Phones: form first until there is something to show on the map, then the map leads. */}
-      <main className={cn('relative min-h-0', analysis && 'max-[900px]:order-first')}>
+      <main className={cn('relative min-[901px]:absolute min-[901px]:inset-0', analysis && 'max-[900px]:order-first')}>
         <RouteMap
           analysis={analysis}
           focusedId={focusedId}
