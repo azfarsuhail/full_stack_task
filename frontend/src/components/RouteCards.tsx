@@ -36,7 +36,7 @@ function TierGrid({ route }: { route: RouteResult }) {
             <span className="size-1.5 shrink-0 rounded-full" style={{ background: RISK_COLOR[key] }} aria-hidden="true" />
             {RISK_LABEL[key]}
           </span>
-          <span className={cn('font-mono text-xs', miles[key] > 0 && 'font-semibold')}>{formatMiles(miles[key])}</span>
+          <span className={cn('font-mono text-xs whitespace-nowrap', miles[key] > 0 && 'font-semibold')}>{formatMiles(miles[key])}</span>
         </span>
       ))}
     </span>
@@ -90,7 +90,7 @@ function RouteCard({ route, rank, recommended, unsafe, focused, onFocus }: {
           Average risk <span className="font-mono font-semibold text-foreground">{route.summary.average_risk.toFixed(2)}</span> / 5
         </span>
         {overrides > 0 && (
-          <span className="flex items-center gap-1 text-amber-200">
+          <span className="flex items-center gap-1 text-amber-700 dark:text-amber-200">
             <Weight className="size-3.5" aria-hidden="true" />
             {overrides} raised by load
           </span>

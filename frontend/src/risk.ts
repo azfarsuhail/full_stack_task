@@ -25,6 +25,15 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
+const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+
+/** Time and weekday separately, for compact stacked table cells. */
+export function formatClock(iso: string): { time: string; day: string } {
+  const d = new Date(iso)
+  return { time: clockFormat.format(d), day: weekdayFormat.format(d) }
+}
+
 export function formatTime(iso: string | Date): string {
   return timeFormat.format(typeof iso === 'string' ? new Date(iso) : iso)
 }
