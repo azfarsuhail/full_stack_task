@@ -17,4 +17,5 @@ COPY backend/ ./
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 RUN python manage.py collectstatic --noinput
 EXPOSE 8000
-CMD ["sh", "-c", "gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 2 --timeout 60"]
+# One process so every request shares the in-memory forecast cache; threads cover concurrency (I/O-bound).
+CMD ["sh", "-c", "gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 8 --timeout 60"]

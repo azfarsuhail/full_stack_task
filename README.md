@@ -216,7 +216,7 @@ The simplest deployment is a single service: Django serves both the API and the 
 cd frontend && npm ci && npm run build && cd ..
 pip install -r backend/requirements.txt
 # run (from backend/)
-gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60
 ```
 
 **Railway (or any Docker host):** the root `Dockerfile` builds the React app, installs the backend, runs `collectstatic` and starts gunicorn on `$PORT`. Railway picks it up automatically. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<your host>` and `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your host>` in the service variables. `DJANGO_DEBUG` defaults to `false` in the image.
@@ -227,7 +227,7 @@ Without Docker, on Render or Fly.io:
 - **Start command:** `cd backend && gunicorn config.wsgi --bind 0.0.0.0:$PORT --timeout 60`
 - **Environment:** `DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<your host>`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your host>`
 
-The cache is in-process memory, so each gunicorn worker keeps its own. That's fine for a demo. For several instances, switch `CACHES` to Redis.
+The cache is in-process memory, so gunicorn runs one worker with threads to keep a single shared cache. For several instances, switch `CACHES` to Redis.
 
 To deploy the frontend separately (for example on Vercel), build with `VITE_API_BASE_URL=https://<api host>` and add that frontend origin to `CORS_ALLOWED_ORIGINS` on the API.
 
