@@ -1,0 +1,152 @@
+import type { FeatureCollection } from 'geojson'
+import type { ExpressionSpecification } from 'maplibre-gl'
+import { RISK_COLOR } from '../risk'
+import type { Analysis, Heatmap, RouteResult } from '../types'
+
+export const ACCENT = '#3cc6e8'
+const ROUTE_IDLE = '#aeb9c2'
+
+export function routesGeoJSON(analysis: Analysis): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: analysis.routes.map((route) => ({
+      type: 'Feature',
+      properties: { id: route.id, recommended: route.id === analysis.recommendation.route_id },
+      geometry: route.geometry,
+    })),
+  }
+}
+
+export function checkpointsGeoJSON(analysis: Analysis): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: analysis.routes.flatMap((route) =>
+      route.checkpoints.map((cp) => ({
+        type: 'Feature' as const,
+        properties: { routeId: route.id, index: cp.index, risk: cp.final_risk, override: cp.load_override },
+        geometry: { type: 'Point' as const, coordinates: [cp.lng, cp.lat] },
+      })),
+    ),
+  }
+}
+
+/** Each grid point carries all 49 hourly intensities, so scrubbing only swaps a paint expression. */
+export function heatmapGeoJSON(heatmap: Heatmap): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: heatmap.points.map((coordinates, i) => {
+      const properties: Record<string, number> = {}
+      heatmap.intensity[i].forEach((value, hour) => {
+        properties[`h${hour}`] = value
+      })
+      return { type: 'Feature', properties, geometry: { type: 'Point', coordinates } }
+    }),
+  }
+}
+
+/** Blend the two surrounding hours so the overlay moves continuously between forecast steps. */
+export function heatmapWeight(hour: number, maxHour: number): ExpressionSpecification {
+  const lower = Math.min(Math.floor(hour), maxHour)
+  const upper = Math.min(lower + 1, maxHour)
+  const t = hour - lower
+  if (t < 0.001 || lower === upper) return ['get', `h${lower}`]
+  return ['+', ['*', ['get', `h${lower}`], 1 - t], ['*', ['get', `h${upper}`], t]]
+}
+
+/**
+ * Radius tracks the grid cell size in screen pixels so neighbouring points
+ * blend into a continuous band at every zoom level.
+ */
+export function heatmapRadius(cellDeg: number): ExpressionSpecification {
+  const atZoom0 = cellDeg * (512 / 360) * 1.6
+  return ['interpolate', ['exponential', 2], ['zoom'], 0, atZoom0, 16, atZoom0 * 2 ** 16]
+}
+
+// Density maps onto the same tier edges as the backend intensity (0.25 per tier).
+export const HEATMAP_COLOR: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['heatmap-density'],
+  0, 'rgba(0,0,0,0)',
+  0.12, 'rgba(63,185,80,0)',
+  0.25, hexAlpha(RISK_COLOR.moderate, 0.35),
+  0.5, hexAlpha(RISK_COLOR.high, 0.55),
+  0.75, hexAlpha(RISK_COLOR.severe, 0.65),
+  1, hexAlpha(RISK_COLOR.no_travel, 0.8),
+]
+
+function hexAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`
+}
+
+export const RISK_MATCH: ExpressionSpecification = [
+  'match',
+  ['get', 'risk'],
+  'low', RISK_COLOR.low,
+  'moderate', RISK_COLOR.moderate,
+  'high', RISK_COLOR.high,
+  'severe', RISK_COLOR.severe,
+  'no_travel', RISK_COLOR.no_travel,
+  '#888',
+]
+
+export function routeColor(): ExpressionSpecification {
+  return ['case', ['get', 'recommended'], ACCENT, ROUTE_IDLE]
+}
+
+export function isFocused(key: string, focusedId: string): ExpressionSpecification {
+  return ['==', ['get', key], focusedId]
+}
+
+const cumulativeCache = new WeakMap<RouteResult, number[]>()
+
+function cumulativeMiles(route: RouteResult): number[] {
+  let cum = cumulativeCache.get(route)
+  if (!cum) {
+    const coords = route.geometry.coordinates
+    cum = [0]
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversineMiles(coords[i - 1], coords[i]))
+    cumulativeCache.set(route, cum)
+  }
+  return cum
+}
+
+function haversineMiles([lng1, lat1]: [number, number], [lng2, lat2]: [number, number]): number {
+  const rad = Math.PI / 180
+  const h =
+    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2
+  return 2 * 3958.76 * Math.asin(Math.sqrt(h))
+}
+
+/** Mile marker at a moment, interpolated between checkpoint ETAs. */
+function mileAt(route: RouteResult, at: number): number {
+  const cps = route.checkpoints
+  const times = cps.map((cp) => Date.parse(cp.eta))
+  if (at <= times[0]) return 0
+  for (let i = 1; i < cps.length; i++) {
+    if (at <= times[i]) {
+      const t = (at - times[i - 1]) / (times[i] - times[i - 1] || 1)
+      return cps[i - 1].mile + (cps[i].mile - cps[i - 1].mile) * t
+    }
+  }
+  return route.distance_miles
+}
+
+/** Truck position on the road geometry at a moment in time. */
+export function positionAt(route: RouteResult, at: number): [number, number] {
+  const coords = route.geometry.coordinates
+  const cum = cumulativeMiles(route)
+  // The display geometry is simplified, so scale its length to the true route distance.
+  const target = (mileAt(route, at) / (route.distance_miles || 1)) * cum[cum.length - 1]
+  let lo = 0
+  let hi = cum.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (cum[mid] <= target) lo = mid
+    else hi = mid
+  }
+  const t = (target - cum[lo]) / (cum[hi] - cum[lo] || 1)
+  return [coords[lo][0] + (coords[hi][0] - coords[lo][0]) * t, coords[lo][1] + (coords[hi][1] - coords[lo][1]) * t]
+}
