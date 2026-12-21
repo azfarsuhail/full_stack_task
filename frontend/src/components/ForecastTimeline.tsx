@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { usePlayback } from '@/hooks/usePlayback'
 import { MAP_LEFT_INSET } from '@/layout'
+import { TRUCK_SVG } from '@/map/truck'
 import { RISK_COLOR, RISK_LABEL, RISK_ORDER } from '../risk'
 
 interface Props {
@@ -124,7 +125,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
           Selected
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-foreground outline-1 outline-offset-1 outline-foreground" aria-hidden="true" />
+          <span className="flex h-3.5 w-2 items-center [&_svg]:h-3.5 [&_svg]:w-auto" aria-hidden="true" dangerouslySetInnerHTML={{ __html: TRUCK_SVG }} />
           Truck at this hour
         </li>
       </ul>

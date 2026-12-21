@@ -101,16 +101,12 @@
 }
 
 /* Map overlays: MapLibre owns these elements, so they are styled here rather than in JSX. */
-.truck-marker {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  /* Theme-inverse dot so the truck contrasts with both basemaps. */
-  background: var(--foreground);
-  border: 3px solid var(--background);
-  box-shadow: 0 0 0 1px var(--foreground);
-  pointer-events: none;
-}
+.truck-marker { pointer-events: none; }
+.truck { display: block; overflow: visible; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45)); }
+.truck rect { stroke: var(--background); stroke-width: 1.5; paint-order: stroke; }
+.truck-trailer { fill: var(--foreground); }
+.truck-cab { fill: #2563eb; }
+.truck-glass { fill: rgb(255 255 255 / 0.85); stroke: none !important; }
 .maplibregl-ctrl-attrib { font-size: 11px; }
 
 @media (max-width: 900px) {

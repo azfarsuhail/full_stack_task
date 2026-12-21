@@ -2,6 +2,7 @@ import type { FeatureCollection } from 'geojson'
 import type { ExpressionSpecification } from 'maplibre-gl'
 import { RISK_COLOR } from '../risk'
 import type { Analysis, Heatmap, RouteResult } from '../types'
+import { bearingDeg } from './camera'
 
 // Route highlight matches the UI primary (tracking blue), brightened for thin lines on a dark map.
 export const ACCENT = '#4f8ef7'
@@ -147,12 +148,11 @@ function mileAt(route: RouteResult, at: number): number {
   return route.distance_miles
 }
 
-/** Truck position on the road geometry at a moment in time. */
-export function positionAt(route: RouteResult, at: number): [number, number] {
+/** Point at `miles` along the display geometry (clamped to the ends). */
+function coordAtMiles(route: RouteResult, miles: number): [number, number] {
   const coords = route.geometry.coordinates
   const cum = cumulativeMiles(route)
-  // The display geometry is simplified, so scale its length to the true route distance.
-  const target = (mileAt(route, at) / (route.distance_miles || 1)) * cum[cum.length - 1]
+  const target = Math.min(Math.max(miles, 0), cum[cum.length - 1])
   let lo = 0
   let hi = cum.length - 1
   while (hi - lo > 1) {
@@ -162,4 +162,19 @@ export function positionAt(route: RouteResult, at: number): [number, number] {
   }
   const t = (target - cum[lo]) / (cum[hi] - cum[lo] || 1)
   return [coords[lo][0] + (coords[hi][0] - coords[lo][0]) * t, coords[lo][1] + (coords[hi][1] - coords[lo][1]) * t]
+}
+
+const HEADING_WINDOW_MILES = 0.5
+
+/**
+ * Truck position and heading on the road at a moment in time. Heading is the bearing across a
+ * short window around the truck, so it turns smoothly through bends instead of snapping at vertices.
+ */
+export function positionAt(route: RouteResult, at: number): { coord: [number, number]; heading: number } {
+  const cum = cumulativeMiles(route)
+  // The display geometry is simplified, so scale its length to the true route distance.
+  const target = (mileAt(route, at) / (route.distance_miles || 1)) * cum[cum.length - 1]
+  const behind = coordAtMiles(route, target - HEADING_WINDOW_MILES)
+  const ahead = coordAtMiles(route, target + HEADING_WINDOW_MILES)
+  return { coord: coordAtMiles(route, target), heading: bearingDeg(behind, ahead) }
 }

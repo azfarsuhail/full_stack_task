@@ -1,10 +1,13 @@
-import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
+import { Compass, Navigation } from 'lucide-react'
+import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { memo, useEffect, useRef, useState } from 'react'
 import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
+import { type Coord, type Padding, bearingDeg, cameraForRoute } from '../map/camera'
 import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus, highlightCheckpoint } from '../map/style'
 import { MAP_LEFT_INSET, isNarrow, prefersReducedMotion as reducedMotion } from '../layout'
+import { createTruckElement } from '../map/truck'
 import type { Theme } from '../hooks/useTheme'
 import type { Analysis } from '../types'
 import { CheckpointCard } from './CheckpointCard'
@@ -34,10 +37,15 @@ interface Props {
 // Continental US, so the first screen is already about US trucking.
 const US_BOUNDS: [[number, number], [number, number]] = [[-124.8, 24.4], [-66.9, 49.4]]
 
-/** Map padding that keeps framed content out from under the floating desktop panel. */
-function framePadding(extra: number, bottom: number) {
-  return isNarrow() ? extra : { top: extra, right: extra, bottom, left: MAP_LEFT_INSET + extra }
+/** Map padding that keeps framed content out from under the floating desktop panel and timeline. */
+function framePadding(extra: number, bottom: number): Padding {
+  return isNarrow()
+    ? { top: extra, right: extra, bottom: extra, left: extra }
+    : { top: extra, right: extra, bottom, left: MAP_LEFT_INSET + extra }
 }
+
+type Orientation = 'destination' | 'north'
+
 // Desktop card placement: keep it inside the map, and flip it below markers too close to the top.
 const CARD_HALF_WIDTH = 130 + 8 // half of the 260 px card plus an edge margin
 const CARD_CLEARANCE = 240 // room the tallest card needs above its marker
@@ -57,7 +65,10 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
   // The MapLibre instance itself; `map` state above is only set while our layers exist.
   const instance = useRef<MapLibre | null>(null)
   const styleTheme = useRef(theme)
-  const framed = useRef<Analysis | null>(null)
+  const framed = useRef<{ analysis: Analysis; mode: Orientation } | null>(null)
+  // Destination-up is the default for every new trip; the toggle only applies to the trip it was set on.
+  const [orientation, setOrientation] = useState<{ analysis: Analysis | null; mode: Orientation }>({ analysis: null, mode: 'destination' })
+  const mode: Orientation = orientation.analysis === analysis ? orientation.mode : 'destination'
   // Map listeners are bound once; they read the latest handlers through this ref.
   const handlers = useRef({ onFocusRoute, onSelect })
   useEffect(() => {
@@ -106,10 +117,8 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
       setMap(map)
     })
 
-    const truckEl = document.createElement('div')
-    truckEl.className = 'truck-marker'
-    truckEl.setAttribute('aria-hidden', 'true')
-    truck.current = new Marker({ element: truckEl })
+    // rotationAlignment 'map': the truck's heading is relative to north, so it stays on the road when the map rotates.
+    truck.current = new Marker({ element: createTruckElement(), rotationAlignment: 'map', pitchAlignment: 'map' })
 
     instance.current = map
     return () => {
@@ -136,7 +145,7 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
     m.setStyle(BASEMAP[theme])
   }, [theme])
 
-  // Load the analysis into our sources (again after a basemap swap); frame routes only for a new analysis.
+  // Load the analysis into our sources (again after a basemap swap).
   useEffect(() => {
     if (!map) return
     const source = (id: (typeof SOURCES)[number]) => map.getSource(id) as GeoJSONSource
@@ -149,13 +158,20 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
     source('checkpoints').setData(checkpointsGeoJSON(analysis))
     source('heat').setData(heatmapGeoJSON(analysis.heatmap))
     map.setPaintProperty('heat', 'heatmap-radius', heatmapRadius(analysis.heatmap.cell_deg))
-
-    if (framed.current === analysis) return
-    framed.current = analysis
-    const bounds = new LngLatBounds()
-    for (const route of analysis.routes) for (const c of route.geometry.coordinates) bounds.extend(c)
-    map.fitBounds(bounds, { padding: framePadding(60, DESKTOP_TIMELINE_PADDING), duration: reducedMotion() ? 0 : 900 })
   }, [map, analysis])
+
+  // Frame all routes for a new trip or a new orientation (not after a basemap swap, so the view holds).
+  // Destination-up rotates the map so the origin -> destination bearing points to the top of the screen.
+  useEffect(() => {
+    if (!map || !analysis) return
+    if (framed.current?.analysis === analysis && framed.current.mode === mode) return
+    framed.current = { analysis, mode }
+    const from: Coord = [analysis.origin.lng, analysis.origin.lat]
+    const to: Coord = [analysis.destination.lng, analysis.destination.lat]
+    const bearing = mode === 'destination' ? bearingDeg(from, to) : 0
+    const coords = analysis.routes.flatMap((r) => r.geometry.coordinates)
+    map.easeTo({ ...cameraForRoute(map, coords, bearing, framePadding(60, DESKTOP_TIMELINE_PADDING)), duration: reducedMotion() ? 0 : 900 })
+  }, [map, analysis, mode])
 
   useEffect(() => {
     if (map) applyFocus(map, focusedId)
@@ -168,7 +184,8 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
     const route = analysis.routes.find((r) => r.id === focusedId)
     if (route) {
       const at = Date.parse(analysis.heatmap.start) + hour * 3_600_000
-      truck.current?.setLngLat(positionAt(route, at)).addTo(map)
+      const { coord, heading } = positionAt(route, at)
+      truck.current?.setLngLat(coord).setRotation(heading).addTo(map)
     }
   }, [map, analysis, hour, focusedId])
 
@@ -210,6 +227,23 @@ function RouteMapImpl({ theme, analysis, focusedId, hour, selected, onFocusRoute
         <p role="alert" className="absolute top-3 left-3 rounded-md border-l-3 border-destructive bg-card px-3 py-2 text-sm">
           {mapError}
         </p>
+      )}
+      {analysis && (
+        // Sits under MapLibre's zoom buttons (29 px each on desktop, 44 px on phones).
+        <button
+          type="button"
+          aria-pressed={mode === 'destination'}
+          aria-label={mode === 'destination' ? 'Destination up. Switch to north up' : 'North up. Switch to destination up'}
+          onClick={() => setOrientation({ analysis, mode: mode === 'destination' ? 'north' : 'destination' })}
+          className="absolute top-[78px] right-2.5 z-10 flex h-11 cursor-pointer items-center gap-1.5 rounded-full border bg-background/90 px-3.5 text-xs font-semibold shadow-lg backdrop-blur-md transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-[900px]:top-[108px]"
+        >
+          {mode === 'destination' ? (
+            <Navigation className="size-3.5 fill-primary text-primary" aria-hidden="true" />
+          ) : (
+            <Compass className="size-3.5" aria-hidden="true" />
+          )}
+          {mode === 'destination' ? 'Destination up' : 'North up'}
+        </button>
       )}
       {shownCp && anchor && shownRoute && (
         <div className="card-anchor pointer-events-none absolute top-0 left-0 z-20" style={{ transform: `translate(${cardX}px, ${anchor.y}px)` }}>
