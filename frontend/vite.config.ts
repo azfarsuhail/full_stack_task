@@ -1,8 +1,11 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import path from 'node:path'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   // MapLibre alone is ~1 MB and the map is the first thing on screen, so splitting it buys nothing.
   build: { chunkSizeWarningLimit: 1400 },
   server: {
