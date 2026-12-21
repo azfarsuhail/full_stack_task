@@ -1,7 +1,8 @@
-import { Pause, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Gauge, Pause, Play } from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
+import { usePlayback } from '@/hooks/usePlayback'
 import { RISK_COLOR, RISK_LABEL, RISK_ORDER } from '../risk'
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   onChange: (hour: number) => void
 }
 
-const HOURS_PER_SECOND = 4 // 48 h plays in 12 s
+const DEFAULT_SPEED = 4 // forecast hours per second: 48 h plays in 12 s
 const KEY_STEPS: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 6, PageDown: -6 }
 
 const readout = new Intl.DateTimeFormat(undefined, {
@@ -23,43 +24,16 @@ const readout = new Intl.DateTimeFormat(undefined, {
 })
 
 export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
-  const [playing, setPlaying] = useState(false)
-  const hourRef = useRef(hour)
-  useEffect(() => {
-    hourRef.current = hour
-  }, [hour])
+  const [speed, setSpeed] = useState(DEFAULT_SPEED)
+  const playback = usePlayback(hour, maxHour, onChange, speed)
 
-  useEffect(() => {
-    if (!playing) return
-    let frame = 0
-    let last = performance.now()
-    const tick = (now: number) => {
-      const next = hourRef.current + ((now - last) / 1000) * HOURS_PER_SECOND
-      last = now
-      if (next >= maxHour) {
-        onChange(maxHour)
-        setPlaying(false)
-        return
-      }
-      onChange(next)
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, maxHour, onChange])
-
-  function togglePlay() {
-    if (!playing && hour >= maxHour) onChange(0)
-    setPlaying((p) => !p)
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
+  function onHourKeyDown(e: React.KeyboardEvent) {
     // The slider moves in fine steps for smooth dragging; arrow keys jump whole hours.
     // preventDefault also stops Radix's own 0.05 h keyboard step.
     const delta = KEY_STEPS[e.key]
     if (delta === undefined) return
     e.preventDefault()
-    setPlaying(false)
+    playback.pause()
     onChange(Math.min(maxHour, Math.max(0, Math.round(hour) + delta)))
   }
 
@@ -70,11 +44,17 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
     <div
       role="group"
       aria-label="Forecast timeline"
-      className="absolute inset-x-3 bottom-7 z-10 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur-sm max-[900px]:static max-[900px]:m-2"
+      className="absolute inset-x-3 bottom-7 z-10 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur-sm min-[1100px]:grid-cols-[auto_1fr_11rem] max-[900px]:static max-[900px]:m-2"
     >
-      <Button size="icon" className="size-11" onClick={togglePlay} aria-label={playing ? 'Pause forecast playback' : 'Play forecast'}>
-        {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+      <Button
+        size="icon"
+        className="size-11"
+        onClick={playback.toggle}
+        aria-label={playback.playing ? 'Pause forecast playback' : 'Play forecast'}
+      >
+        {playback.playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
       </Button>
+
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
           <output htmlFor="forecast-hour" className="font-mono font-medium">
@@ -89,10 +69,10 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
           value={[hour]}
           className="h-11"
           onValueChange={([value]) => {
-            setPlaying(false)
+            playback.pause()
             onChange(value)
           }}
-          onKeyDown={onKeyDown}
+          onKeyDown={onHourKeyDown}
           thumbProps={{
             id: 'forecast-hour',
             'aria-label': 'Forecast hour after departure',
@@ -105,6 +85,26 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
           ))}
         </div>
       </div>
+
+      <div className="col-span-full flex items-center gap-3 min-[1100px]:col-span-1 min-[1100px]:flex-col min-[1100px]:items-stretch min-[1100px]:gap-0">
+        <span id="speed-label" className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <Gauge className="size-3.5" aria-hidden="true" />
+          Speed <span className="font-mono text-foreground">{speed} h/s</span>
+        </span>
+        <Slider
+          min={1}
+          max={12}
+          step={1}
+          value={[speed]}
+          className="h-11"
+          onValueChange={([value]) => setSpeed(value)}
+          thumbProps={{
+            'aria-labelledby': 'speed-label',
+            'aria-valuetext': `${speed} forecast hours per second`,
+          }}
+        />
+      </div>
+
       <ul className="col-span-full flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted-foreground" aria-label="Map legend">
         {RISK_ORDER.map((key) => (
           <li key={key} className="flex items-center gap-1.5">
