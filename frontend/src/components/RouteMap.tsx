@@ -1,28 +1,15 @@
 import { LngLatBounds, Map as MapLibre, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import type { FeatureCollection } from 'geojson'
 import { memo, useEffect, useRef, useState } from 'react'
-import {
-  HEATMAP_COLOR,
-  HEATMAP_INTENSITY,
-  RISK_MATCH,
-  checkpointsGeoJSON,
-  heatmapGeoJSON,
-  heatmapRadius,
-  heatmapWeight,
-  isFocused,
-  positionAt,
-  routeColor,
-  routesGeoJSON,
-} from '../map/layers'
+import { checkpointsGeoJSON, heatmapGeoJSON, heatmapRadius, heatmapWeight, positionAt, routesGeoJSON } from '../map/layers'
+import { EMPTY, INTERACTIVE_LAYERS, SOURCES, addAppLayers, applyFocus } from '../map/style'
 import type { Analysis } from '../types'
 import { CheckpointCard } from './CheckpointCard'
 
 setWorkerUrl(workerUrl)
 
 const BASEMAP = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
-const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 export interface Selection {
   routeId: string
@@ -39,6 +26,8 @@ interface Props {
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// Matches the CSS breakpoint where the checkpoint card is pinned over the top of the map.
+const narrowScreen = () => window.matchMedia('(max-width: 900px)').matches
 
 function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
@@ -48,14 +37,15 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   const [hovered, setHovered] = useState<Selection | null>(null)
   const [, setFrame] = useState(0) // re-render the floating card while the map moves
 
-  // Handlers change identity each render; the map listeners read the latest through refs.
   // A DOM marker moves with a CSS transform; a GeoJSON source would re-tile on the worker every frame.
   const truck = useRef<Marker | null>(null)
+  // Map listeners are bound once; they read the latest handlers through this ref.
   const handlers = useRef({ onFocusRoute, onSelect })
   useEffect(() => {
     handlers.current = { onFocusRoute, onSelect }
   }, [onFocusRoute, onSelect])
 
+  // Create the map once, add our layers when the style loads, and wire pointer events.
   useEffect(() => {
     const map = new MapLibre({
       container: container.current!,
@@ -75,60 +65,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
 
     map.on('load', () => {
       setMapError(null)
-      const firstLabel = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
-
-      map.addSource('heat', { type: 'geojson', data: EMPTY })
-      map.addSource('routes', { type: 'geojson', data: EMPTY })
-      map.addSource('checkpoints', { type: 'geojson', data: EMPTY })
-
-      // Heatmap and routes sit under place labels so city names stay readable.
-      map.addLayer(
-        {
-          id: 'heat',
-          type: 'heatmap',
-          source: 'heat',
-          paint: {
-            'heatmap-weight': 0,
-            'heatmap-intensity': HEATMAP_INTENSITY,
-            'heatmap-color': HEATMAP_COLOR,
-            'heatmap-opacity': 0.9,
-          },
-        },
-        firstLabel,
-      )
-      map.addLayer({
-        id: 'route-casing',
-        type: 'line',
-        source: 'routes',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#05080a', 'line-width': 7, 'line-opacity': 0.7 },
-      }, firstLabel)
-      map.addLayer({
-        id: 'route-line',
-        type: 'line',
-        source: 'routes',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': routeColor(), 'line-width': 3, 'line-opacity': 0.6 },
-      }, firstLabel)
-      // Wide transparent line so routes are easy to click.
-      map.addLayer({
-        id: 'route-hit',
-        type: 'line',
-        source: 'routes',
-        paint: { 'line-color': '#000', 'line-width': 18, 'line-opacity': 0 },
-      }, firstLabel)
-      map.addLayer({
-        id: 'checkpoints',
-        type: 'circle',
-        source: 'checkpoints',
-        paint: {
-          'circle-color': RISK_MATCH,
-          'circle-stroke-color': ['case', ['get', 'override'], '#ffffff', '#05080a'],
-          'circle-stroke-width': ['case', ['get', 'override'], 2.5, 1.5],
-          'circle-radius': 4,
-        },
-      })
-
+      addAppLayers(map)
       map.on('click', 'route-hit', (e) => {
         const id = e.features?.[0]?.properties?.id
         if (id) handlers.current.onFocusRoute(id)
@@ -142,7 +79,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
         if (p) setHovered({ routeId: p.routeId, index: p.index })
       })
       map.on('mouseleave', 'checkpoints', () => setHovered(null))
-      for (const layer of ['route-hit', 'checkpoints']) {
+      for (const layer of INTERACTIVE_LAYERS) {
         map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'))
         map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''))
       }
@@ -165,9 +102,9 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   // New analysis: load all data once and frame the routes.
   useEffect(() => {
     if (!map) return
-    const source = (id: string) => map.getSource(id) as GeoJSONSource
+    const source = (id: (typeof SOURCES)[number]) => map.getSource(id) as GeoJSONSource
     if (!analysis) {
-      for (const id of ['heat', 'routes', 'checkpoints']) source(id).setData(EMPTY)
+      for (const id of SOURCES) source(id).setData(EMPTY)
       truck.current?.remove()
       return
     }
@@ -181,20 +118,8 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     map.fitBounds(bounds, { padding: { top: 60, bottom: 140, left: 60, right: 60 }, duration: reducedMotion() ? 0 : 900 })
   }, [map, analysis])
 
-  // Focus: draw the focused route on top, thicker, with full-size checkpoints.
   useEffect(() => {
-    if (!map) return
-    const focused = isFocused('id', focusedId)
-    const cpFocused = isFocused('routeId', focusedId)
-    map.setLayoutProperty('route-line', 'line-sort-key', ['case', focused, 2, ['get', 'recommended'], 1, 0])
-    map.setLayoutProperty('route-casing', 'line-sort-key', ['case', focused, 2, ['get', 'recommended'], 1, 0])
-    map.setPaintProperty('route-line', 'line-width', ['case', focused, 5.5, 3])
-    map.setPaintProperty('route-line', 'line-opacity', ['case', focused, 1, 0.55])
-    map.setPaintProperty('route-casing', 'line-width', ['case', focused, 9, 6])
-    map.setLayoutProperty('checkpoints', 'circle-sort-key', ['case', cpFocused, 1, 0])
-    map.setPaintProperty('checkpoints', 'circle-radius', ['case', cpFocused, 6.5, 3.5])
-    map.setPaintProperty('checkpoints', 'circle-opacity', ['case', cpFocused, 1, 0.55])
-    map.setPaintProperty('checkpoints', 'circle-stroke-opacity', ['case', cpFocused, 1, 0.55])
+    if (map) applyFocus(map, focusedId)
   }, [map, focusedId, analysis])
 
   // Forecast hour: swap the heatmap weight expression and move the truck. No data is re-sent.
@@ -208,12 +133,21 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
     }
   }, [map, analysis, hour, focusedId])
 
-  // Selecting from the list pans to the checkpoint if it is off-screen.
+  // Selecting a checkpoint makes sure both it and its card are visible.
   useEffect(() => {
     if (!map || !analysis || !selected) return
     const cp = analysis.routes.find((r) => r.id === selected.routeId)?.checkpoints[selected.index]
-    if (cp && !map.getBounds().contains([cp.lng, cp.lat])) {
-      map.easeTo({ center: [cp.lng, cp.lat], duration: reducedMotion() ? 0 : 600 })
+    if (!cp) return
+    const duration = reducedMotion() ? 0 : 600
+    if (narrowScreen()) {
+      // The card covers the top of the map here: bring the map on screen (rows sit far below it)
+      // and park the marker in the lower part, clear of the card.
+      if (container.current && container.current.getBoundingClientRect().top < 0) {
+        container.current.scrollIntoView({ block: 'start', behavior: duration ? 'smooth' : 'auto' })
+      }
+      map.easeTo({ center: [cp.lng, cp.lat], offset: [0, map.getContainer().clientHeight * 0.25], duration })
+    } else if (!map.getBounds().contains([cp.lng, cp.lat])) {
+      map.easeTo({ center: [cp.lng, cp.lat], duration })
     }
   }, [map, analysis, selected])
 
