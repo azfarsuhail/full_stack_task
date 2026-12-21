@@ -219,7 +219,9 @@ pip install -r backend/requirements.txt
 gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --timeout 60
 ```
 
-On Render, Railway or Fly.io:
+**Railway (or any Docker host):** the root `Dockerfile` builds the React app, installs the backend, runs `collectstatic` and starts gunicorn on `$PORT`. Railway picks it up automatically. Set `DJANGO_SECRET_KEY`; the Railway domain is trusted from `RAILWAY_PUBLIC_DOMAIN` without extra config, and `DJANGO_DEBUG` defaults to `false` in the image.
+
+Without Docker, on Render or Fly.io:
 
 - **Build command:** `cd frontend && npm ci && npm run build && cd ../backend && pip install -r requirements.txt`
 - **Start command:** `cd backend && gunicorn config.wsgi --bind 0.0.0.0:$PORT --timeout 60`
