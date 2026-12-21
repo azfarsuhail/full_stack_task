@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 import httpx
 from django.conf import settings
+from django.core.cache import cache
 
 from .errors import NoRouteFound
 from .geo import METERS_PER_MILE, Coord, haversine_m, lerp, offset_point, perpendicular_unit
@@ -75,7 +76,10 @@ def parse_osrm_route(raw: dict, max_speed_mph: float) -> Route:
 
 
 async def _osrm_routes(client: httpx.AsyncClient, waypoints: list[Coord], alternatives: int) -> list[dict]:
-    path = ";".join(f"{lng:.6f},{lat:.6f}" for lng, lat in waypoints)
+    path = ";".join(f"{lng:.5f},{lat:.5f}" for lng, lat in waypoints)
+    cache_key = f"osrm:{alternatives}:{path}"
+    if (cached := cache.get(cache_key)) is not None:
+        return cached
     data = await get_json(
         client,
         f"{settings.OSRM_BASE_URL}/route/v1/driving/{path}",
@@ -88,9 +92,9 @@ async def _osrm_routes(client: httpx.AsyncClient, waypoints: list[Coord], altern
         },
         "The routing service",
     )
-    if data.get("code") != "Ok":
-        return []
-    return data.get("routes", [])
+    routes = data.get("routes", []) if data.get("code") == "Ok" else []
+    cache.set(cache_key, routes)
+    return routes
 
 
 def _cells(route: Route) -> set[tuple[int, int]]:
