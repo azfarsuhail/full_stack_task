@@ -40,6 +40,8 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "TIMEOUT": int(os.getenv("WEATHER_CACHE_TTL_SECONDS", "600")),
+        # One long trip at a 10 mi interval stores ~450 forecast series; the default cap of 300 would cull them.
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
     }
 }
 
