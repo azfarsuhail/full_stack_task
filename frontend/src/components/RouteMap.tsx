@@ -28,6 +28,11 @@ interface Props {
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 // Matches the CSS breakpoint where the checkpoint card is pinned over the top of the map.
 const narrowScreen = () => window.matchMedia('(max-width: 900px)').matches
+// Desktop card placement: keep it inside the map, and flip it below markers too close to the top.
+const CARD_HALF_WIDTH = 130 + 8 // half of the 260 px card plus an edge margin
+const CARD_CLEARANCE = 240 // room the tallest card needs above its marker
+// The desktop timeline floats over the bottom of the map (about 130 px tall, 40 px up).
+const DESKTOP_TIMELINE_PADDING = 190
 
 function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
@@ -115,7 +120,8 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
 
     const bounds = new LngLatBounds()
     for (const route of analysis.routes) for (const c of route.geometry.coordinates) bounds.extend(c)
-    map.fitBounds(bounds, { padding: { top: 60, bottom: 140, left: 60, right: 60 }, duration: reducedMotion() ? 0 : 900 })
+    const bottom = narrowScreen() ? 40 : DESKTOP_TIMELINE_PADDING
+    map.fitBounds(bounds, { padding: { top: 60, bottom, left: 60, right: 60 }, duration: reducedMotion() ? 0 : 900 })
   }, [map, analysis])
 
   useEffect(() => {
@@ -155,6 +161,7 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
   const shownRoute = shown && analysis?.routes.find((r) => r.id === shown.routeId)
   const shownCp = shownRoute ? shownRoute.checkpoints[shown.index] : null
   const anchor = shownCp && map ? map.project([shownCp.lng, shownCp.lat]) : null
+  const cardX = anchor && map ? Math.min(Math.max(anchor.x, CARD_HALF_WIDTH), map.getContainer().clientWidth - CARD_HALF_WIDTH) : 0
 
   return (
     <div className="absolute inset-0 max-[900px]:relative max-[900px]:h-[55dvh]">
@@ -166,10 +173,11 @@ function RouteMapImpl({ analysis, focusedId, hour, selected, onFocusRoute, onSel
         </p>
       )}
       {shownCp && anchor && shownRoute && (
-        <div className="card-anchor pointer-events-none absolute top-0 left-0 z-20" style={{ transform: `translate(${anchor.x}px, ${anchor.y}px)` }}>
+        <div className="card-anchor pointer-events-none absolute top-0 left-0 z-20" style={{ transform: `translate(${cardX}px, ${anchor.y}px)` }}>
           <CheckpointCard
             routeId={shownRoute.id}
             checkpoint={shownCp}
+            below={anchor.y < CARD_CLEARANCE}
             onClose={!hovered && selected ? () => onSelect(null) : undefined}
           />
         </div>

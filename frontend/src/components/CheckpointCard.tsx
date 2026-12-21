@@ -8,16 +8,21 @@ import { RiskBadge } from './RiskBadge'
 interface Props {
   routeId: string
   checkpoint: Checkpoint
+  /** Sit below the anchor point instead of above it (for markers near the top of the map). */
+  below?: boolean
   onClose?: () => void
 }
 
-export function CheckpointCard({ routeId, checkpoint: cp, onClose }: Props) {
+export function CheckpointCard({ routeId, checkpoint: cp, below = false, onClose }: Props) {
   const driver = (name: Checkpoint['drivers'][number]) => cn(cp.drivers.includes(name) && 'font-semibold text-white')
   return (
     <div
       role="dialog"
       aria-label={`Route ${routeId}, mile ${cp.mile}`}
-      className="w-[260px] -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl"
+      className={cn(
+        'w-[260px] -translate-x-1/2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl',
+        below ? 'translate-y-3.5' : '-translate-y-[calc(100%+14px)]',
+      )}
     >
       <div className="mb-2.5 flex items-center gap-2">
         <RiskBadge risk={cp.final_risk} />

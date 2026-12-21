@@ -44,7 +44,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
     <div
       role="group"
       aria-label="Forecast timeline"
-      className="absolute inset-x-3 bottom-7 z-10 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur-sm min-[1100px]:grid-cols-[auto_1fr_11rem] max-[900px]:static max-[900px]:m-2"
+      className="absolute inset-x-3 bottom-10 z-10 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border bg-card/95 p-3 shadow-xl backdrop-blur-sm min-[901px]:grid-cols-[auto_1fr_10rem] max-[900px]:static max-[900px]:m-2"
     >
       <Button
         size="icon"
@@ -86,7 +86,7 @@ export function ForecastTimeline({ start, maxHour, hour, onChange }: Props) {
         </div>
       </div>
 
-      <div className="col-span-full flex items-center gap-3 min-[1100px]:col-span-1 min-[1100px]:flex-col min-[1100px]:items-stretch min-[1100px]:gap-0">
+      <div className="col-span-full flex items-center gap-3 min-[901px]:col-span-1 min-[901px]:flex-col min-[901px]:items-stretch min-[901px]:gap-0">
         <span id="speed-label" className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
           <Gauge className="size-3.5" aria-hidden="true" />
           Speed <span className="font-mono text-foreground">{speed} h/s</span>
