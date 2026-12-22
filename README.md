@@ -2,7 +2,9 @@
 
 A Django + React app that compares three routes between two places and recommends the safest one for a truck. It forecasts wind, rain and snow at each checkpoint **for the hour the truck will actually be there**, applies the load-weight rules, and ranks the routes by Severe miles, then High miles, then average risk, then travel time.
 
-![Seattle to Spokane: three routes, risk-coloured checkpoints and the corridor weather heatmap](docs/screenshot.png)
+**Live:** https://fullstacktask.up.railway.app/
+
+![Chicago to Denver with Destination up: floating trip panel, three routes, risk-coloured checkpoints, the corridor heatmap and the mini truck at the origin](docs/screenshot.png)
 
 ## What it does
 
@@ -12,12 +14,22 @@ A Django + React app that compares three routes between two places and recommend
 4. It fetches the hourly forecast for every checkpoint and reads it **at that checkpoint's ETA**.
 5. Each checkpoint is classified with the risk table, then the load rules are applied on top.
 6. The routes are ranked and one is recommended, with a one-sentence reason.
-7. The map shows all three routes, colour-coded checkpoints, and a corridor weather heatmap. A 0 to 48 hour slider scrubs the heatmap and moves a truck marker along the focused route.
+7. The map shows all three routes, colour-coded checkpoints, and a corridor weather heatmap. The map rotates so the destination points up. A 0 to 48 hour slider (with play/pause and a 1 to 12 h/s speed control) scrubs the heatmap and drives a mini truck along the focused route, turned to face the road.
 
 ## Architecture
 
 ```
 frontend/  React 19 + TypeScript + Vite, shadcn/ui + Tailwind CSS 4, MapLibre GL JS 6
+  src/
+    App.tsx                 layout, trip state, one-request-at-a-time submit
+    layout.ts               floating panel geometry shared by framing, cards and timeline
+    components/             TripForm, PlaceInput, RouteCards, CheckpointList, CheckpointCard,
+                            ForecastTimeline, RouteMap (map lifecycle and data flow only)
+    map/layers.ts           GeoJSON builders, heatmap expressions, truck position and heading
+    map/style.ts            our sources/layers and theme-aware colours
+    map/camera.ts           Mercator bearing and rotated-route framing
+    map/truck.ts            mini truck SVG
+    hooks/                  usePlayback (animation loop), useTheme (light/dark)
 backend/   Django 6 + Django REST Framework, httpx (async)
   api/services/
     routing.py      OSRM routes, distinct-corridor detours, truck speed cap, checkpoint sampling
@@ -41,7 +53,7 @@ The defaults are all free and keyless, so the app runs as soon as it's cloned:
 | Routing | [OSRM](https://project-osrm.org/) public server | Car profile; see the truck speed cap below |
 | Geocoding | [Photon](https://photon.komoot.io/) (OpenStreetMap) | Also powers autocomplete |
 | Weather | [Open-Meteo](https://open-meteo.com/) | Hourly wind, gusts, rain, showers, snowfall |
-| Basemap | CARTO Dark Matter vector tiles | |
+| Basemap | CARTO Dark Matter / Positron vector tiles | Swapped with the light/dark theme |
 
 You can point every provider at your own instance or a paid endpoint through `backend/.env`.
 
@@ -79,7 +91,7 @@ The spec's ranges share their edges (rain "0.10 to 0.25" and "0.25 to 0.50" both
 | 45 to 54 mph | > 30,000 lb | No Travel |
 | 35 to 44 mph | > 40,000 lb | Severe |
 
-When a load rule raises a checkpoint, the response sets `load_override: true` with a plain-language `override_reason`. The map draws that checkpoint with a white ring, and its card explains the change, for example "raised from Severe to No Travel".
+When a load rule raises a checkpoint, the response sets `load_override: true` with a plain-language `override_reason`. The map draws that checkpoint with a thick contrasting border (white on the dark map, charcoal on the light one), and its card explains the change, for example "raised from Severe to No Travel". A selected checkpoint gets a separate Electric Blue halo, so the two never look alike.
 
 ### Recommendation
 
@@ -101,9 +113,24 @@ The heatmap data comes back in the same response, so the slider never makes a re
 - **Values:** for every point and every hour from 0 to 48 after departure, it computes a continuous 0 to 1 intensity. Each condition is mapped piecewise-linearly across its own tier edges, so 0.25 is the Moderate edge, 0.5 High, 0.75 Severe and 1 No Travel.
 - **Rendering:** each grid point carries all 49 values as properties `h0` to `h48`. Moving the slider only swaps the `heatmap-weight` paint expression, blending the two nearest hours so motion is continuous between forecast steps. No GeoJSON is re-sent and nothing goes back to the server.
 - **Calibration:** `heatmap-intensity` is set so that rendered density matches the backend intensity. I checked it by rendering uniform weights of 0.25, 0.5 and 0.75 and confirming they come out in the Moderate, High and Severe colours. Calm air stays transparent.
-- **Truck marker:** a DOM marker moved with `setLngLat`, placed by interpolating the mile marker between checkpoint ETAs and then following the road geometry.
+- **Truck marker:** a top-down mini truck (DOM marker) moved with `setLngLat`. Its position comes from interpolating the mile marker between checkpoint ETAs, then following the road geometry. Its heading is the direction of the road across a 1 mile window around it, so it turns smoothly through bends. The marker rotates relative to the map, so it stays on the road when the map is rotated.
+- **Speed:** playback runs at 1 to 12 forecast hours per second (default 4). Speed is read through a ref, so changing it mid-play does not restart the loop.
 
-Measured with Playwright in Chromium on a hardware GPU: playback averages 60 fps with a p95 frame time of 16.8 ms, and one `setPaintProperty` call costs about 0.05 ms.
+Measured with Playwright in Chromium on a hardware GPU: playback averages about 60 fps (p95 frame time 16.8 ms) in both themes, on desktop and iPhone 13 emulation, and makes zero network requests. One `setPaintProperty` call costs about 0.05 ms.
+
+### Map orientation
+
+- **Destination up** is the default for every trip: the map rotates so the line from origin to destination points straight up. The bearing is measured on the Web Mercator map, not as a great-circle bearing, so the destination lands exactly above the origin on screen (a great-circle bearing left Denver about 6° off).
+- **Framing:** MapLibre's `fitBounds` with a bearing only fits two corners of a north-aligned box, which can clip a rotated route. `map/camera.ts` rotates every route point into screen orientation, fits that box inside the padding left free by the floating panel and timeline, and offsets the centre to match.
+- **North up:** the pill under the zoom buttons switches between Destination up and North up and re-frames the trip.
+- **No free rotation or tilt:** drag-rotate, two-finger twist, Shift+arrow rotation and pitch are all off, so bearing only changes through that toggle. There is a single world copy that the camera can't leave, with a minimum zoom based on the viewport diagonal, so the edge of the world never shows as empty space. While rotated, the view is also kept near the trip (one zoom level of slack, wide pan margin), because MapLibre's bounds check assumes an unrotated viewport.
+
+### Interface
+
+- **Layout:** a full-bleed map with a floating trip panel and a floating timeline on desktop. On phones the form comes first; once a trip is analysed the map moves to the top and the page scrolls to it.
+- **Light and dark themes:** a toggle in the panel, saved in `localStorage` and applied before first paint. Colours that must contrast with the basemap (idle routes, marker borders, heatmap alpha, the truck) follow the theme.
+- **One request at a time:** while an analysis is running, further submits are ignored (a ref guard, so a double click or Enter before the re-render can't send a second request) and the button shows progress. Errors offer a Try again button.
+- **Accessibility:** labelled inputs and a combobox with keyboard navigation, focusable checkpoint rows with descriptive names, a visible focus ring on every control, 44 px touch targets, and AA contrast in both themes. Risk is always written as text, never shown by colour alone.
 
 ## API
 
@@ -224,7 +251,7 @@ gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60
 Without Docker, on Render or Fly.io:
 
 - **Build command:** `cd frontend && npm ci && npm run build && cd ../backend && pip install -r requirements.txt`
-- **Start command:** `cd backend && gunicorn config.wsgi --bind 0.0.0.0:$PORT --timeout 60`
+- **Start command:** `cd backend && gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60`
 - **Environment:** `DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<your host>`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your host>`
 
 The cache is in-process memory, so gunicorn runs one worker with threads to keep a single shared cache. For several instances, switch `CACHES` to Redis.
