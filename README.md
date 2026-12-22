@@ -8,9 +8,9 @@ A Django + React app that compares three routes between two places and recommend
 
 ### Demo
 
-[![17-second demo: Chicago to Denver, three routes compared, the recommended route and the truck playing through the 48-hour forecast. Click for the full video with sound.](docs/demo-preview.webp)](docs/demo.mp4)
+https://github.com/user-attachments/assets/aa3dc5f2-1ed6-4cb4-9e21-87f1b7c7aaa1
 
-The preview above is silent and loops. Click it for the [full MP4 with sound](docs/demo.mp4) (17 s, 1080p).
+17 seconds, 1080p, with sound. The source file is [docs/demo.mp4](docs/demo.mp4).
 
 ### Screenshots
 
