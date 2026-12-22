@@ -6,6 +6,12 @@ A Django + React app that compares three routes between two places and recommend
 
 ![Chicago to Denver with Destination up: floating trip panel, three routes, risk-coloured checkpoints, the corridor heatmap and the mini truck at the origin](docs/screenshot.png)
 
+### Demo
+
+[![17-second demo: Chicago to Denver, three routes compared, the recommended route and the truck playing through the 48-hour forecast. Click for the full video with sound.](docs/demo-preview.webp)](docs/demo.mp4)
+
+The preview above is silent and loops. Click it for the [full MP4 with sound](docs/demo.mp4) (17 s, 1080p).
+
 ### Screenshots
 
 | Light mode, checkpoint selected | North up |
@@ -91,6 +97,21 @@ OSRM returns a duration for every polyline segment. Because the public server ro
 | Rain (in/hr) | < 0.10 | 0.10 to < 0.25 | 0.25 to < 0.50 | 0.50 to 1.00 | > 1.00 |
 | Snow (in/hr) | < 0.5 | 0.5 to < 1.0 | 1.0 to < 2.0 | 2.0 to 3.0 | > 3.0 |
 
+```mermaid
+flowchart TD
+  W["Wind at ETA"] --> CW["Classify wind<br/>under 25 Low, 25 Moderate,<br/>35 High, 45 Severe, 55+ No Travel"]
+  R["Rain at ETA"] --> CR["Classify rain<br/>0.10 Moderate, 0.25 High,<br/>0.50 Severe, over 1.00 No Travel"]
+  S["Snow at ETA"] --> CS["Classify snow<br/>0.5 Moderate, 1.0 High,<br/>2.0 Severe, over 3.0 No Travel"]
+  CW --> BASE{{"Base risk = worst of the three"}}
+  CR --> BASE
+  CS --> BASE
+  BASE --> Q1{"Wind 45-54 mph<br/>and load over 30,000 lb?"}
+  Q1 -- yes --> NT["No Travel<br/>load_override = true"]
+  Q1 -- no --> Q2{"Wind 35-44 mph<br/>and load over 40,000 lb?"}
+  Q2 -- yes --> SV["at least Severe<br/>load_override if it rose"]
+  Q2 -- no --> KEEP["Final = base"]
+```
+
 The spec's ranges share their edges (rain "0.10 to 0.25" and "0.25 to 0.50" both contain 0.25). Shared edges go to the **higher** tier, except where the spec says strictly greater than for No Travel. So 1.00 in/hr of rain and 3.0 in/hr of snow stay Severe. The base risk is the worst of the three conditions.
 
 **Load rules** apply on top of the base risk and only ever raise it:
@@ -113,6 +134,17 @@ Each stretch between two checkpoints takes the **worse** of its two endpoints, b
 4. Lowest **average risk**
 5. Shortest **travel time**
 
+```mermaid
+flowchart LR
+  A["Each route:<br/>miles per tier, average risk,<br/>duration"] --> K1{"Any No Travel miles?"}
+  K1 --> K2["Fewest No Travel miles"]
+  K2 --> K3["Fewest Severe miles"]
+  K3 --> K4["Fewest High miles"]
+  K4 --> K5["Lowest average risk"]
+  K5 --> K6["Shortest travel time"]
+  K6 --> OUT["Recommended route + reason<br/>vs the fastest route if it lost"]
+```
+
 Miles are rounded to 0.1 and averages to 0.01 before comparing, so float noise can't decide a tier. The reason compares the pick against the **fastest** route when the fastest didn't win, because "why not the quickest one?" is the driver's first question. Otherwise it compares against the runner-up. If every route crosses No Travel conditions, the response sets `unsafe: true`, the reason tells the driver to delay departure, and the card badge reads "Least exposure" instead of "Recommended".
 
 ### Heatmap and the 48-hour slider
@@ -126,6 +158,16 @@ The heatmap data comes back in the same response, so the slider never makes a re
 - **Truck marker:** a top-down mini truck (DOM marker) moved with `setLngLat`. Its position comes from interpolating the mile marker between checkpoint ETAs, then following the road geometry. Its heading is the direction of the road across a 1 mile window around it, so it turns smoothly through bends. The marker rotates relative to the map, so it stays on the road when the map is rotated.
 - **Speed:** playback runs at 1 to 12 forecast hours per second (default 4). Speed is read through a ref, so changing it mid-play does not restart the loop.
 
+```mermaid
+flowchart LR
+  Slider["Slider drag, keys,<br/>or play loop"] --> Hour["hour, a float 0-48"]
+  Hour --> W["heatmap-weight expression<br/>blend of h(floor) and h(ceil)"]
+  Hour --> T["truck: mile at that time,<br/>point + heading on the road"]
+  W --> GPU["MapLibre repaint"]
+  T --> M["Marker.setLngLat + setRotation"]
+  Data[("49 hourly values per grid point,<br/>loaded once with the analysis")] -.-> W
+```
+
 Measured with Playwright in Chromium on a hardware GPU: playback averages about 60 fps (p95 frame time 16.8 ms) in both themes, on desktop and iPhone 13 emulation, and makes zero network requests. One `setPaintProperty` call costs about 0.05 ms.
 
 ### Map orientation
@@ -135,12 +177,157 @@ Measured with Playwright in Chromium on a hardware GPU: playback averages about 
 - **North up:** the pill under the zoom buttons switches between Destination up and North up and re-frames the trip.
 - **No free rotation or tilt:** drag-rotate, two-finger twist, Shift+arrow rotation and pitch are all off, so bearing only changes through that toggle. There is a single world copy that the camera can't leave, with a minimum zoom based on the viewport diagonal, so the edge of the world never shows as empty space. While rotated, the view is also kept near the trip (one zoom level of slack, wide pan margin), because MapLibre's bounds check assumes an unrotated viewport.
 
+```mermaid
+stateDiagram-v2
+  [*] --> NorthUp: page load, framed on the US
+  NorthUp --> DestinationUp: trip analysed
+  DestinationUp --> NorthUp: toggle
+  NorthUp --> DestinationUp: toggle
+  DestinationUp: Destination up
+  DestinationUp: bearing = Mercator origin-to-destination
+  DestinationUp: view kept near the trip
+  NorthUp: North up
+  NorthUp: bearing 0, whole world in bounds
+  note right of NorthUp: Drag-rotate, twist, Shift+arrows and pitch are disabled
+```
+
 ### Interface
 
 - **Layout:** a full-bleed map with a floating trip panel and a floating timeline on desktop. On phones the form comes first; once a trip is analysed the map moves to the top and the page scrolls to it.
 - **Light and dark themes:** a toggle in the panel, saved in `localStorage` and applied before first paint. Colours that must contrast with the basemap (idle routes, marker borders, heatmap alpha, the truck) follow the theme.
 - **One request at a time:** while an analysis is running, further submits are ignored (a ref guard, so a double click or Enter before the re-render can't send a second request) and the button shows progress. Errors offer a Try again button.
 - **Accessibility:** labelled inputs and a combobox with keyboard navigation, focusable checkpoint rows with descriptive names, a visible focus ring on every control, 44 px touch targets, and AA contrast in both themes. Risk is always written as text, never shown by colour alone.
+
+## System design
+
+### Components
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser: React 19 + TypeScript SPA"]
+    UI["Trip form, route cards,<br/>checkpoint table"]
+    MAP["MapLibre GL map<br/>routes, checkpoints, heatmap, truck"]
+    TL["Forecast timeline<br/>0-48 h, play, speed"]
+  end
+
+  subgraph Railway["Railway: one Docker service"]
+    GU["gunicorn<br/>1 worker x 8 threads"]
+    WN["WhiteNoise<br/>serves the built SPA"]
+    API["Django REST Framework<br/>/api/routes/analyze/<br/>/api/geocode/<br/>/api/health/"]
+    SVC["Service layer<br/>analysis, routing, weather,<br/>risk, recommender, heatmap"]
+    CACHE[("In-process cache<br/>forecasts + OSRM, 10 min")]
+  end
+
+  OSRM["OSRM<br/>routing"]
+  PHOTON["Photon<br/>geocoding"]
+  OM["Open-Meteo<br/>hourly forecast"]
+  CARTO["CARTO<br/>vector basemap"]
+
+  UI -- "POST trip / GET suggestions" --> GU
+  GU --> WN
+  GU --> API --> SVC
+  SVC <--> CACHE
+  SVC -- "alternatives + detours" --> OSRM
+  SVC -- "place search" --> PHOTON
+  SVC -- "batches of 50, max 2 in flight" --> OM
+  MAP -- "tiles, Dark Matter / Positron" --> CARTO
+  TL -. "no requests while scrubbing" .-> MAP
+```
+
+### One analysis request
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Driver
+  participant App as React app
+  participant View as AnalyzeRouteView
+  participant A as analysis.py
+  participant G as Photon
+  participant R as OSRM
+  participant W as Open-Meteo
+
+  Driver->>App: Compare routes
+  App->>App: ignore if a request is already in flight
+  App->>View: POST /api/routes/analyze/
+  View->>View: validate (serializer)
+  View->>A: analyze(request)
+  par origin and destination
+    A->>G: geocode labels without coordinates
+  end
+  A->>R: route with alternatives
+  opt fewer than 3 distinct routes
+    A->>R: detours through side via-points
+  end
+  A->>A: check forecast window, sample checkpoints, build corridor grid
+  A->>W: hourly forecasts for checkpoints + grid (cached, batched)
+  A->>A: conditions at each ETA, risk + load rules
+  A->>A: per-tier miles, rank, reason, 49-hour heatmap
+  A-->>View: routes, checkpoints, recommendation, heatmap
+  View-->>App: 200 JSON (or detail + 400 / 422 / 502 / 504)
+  App->>App: draw map, cards and table, timeline ready
+```
+
+### Backend modules
+
+Green modules are pure functions with no I/O.
+
+```mermaid
+flowchart TD
+  views["api/views.py<br/>AnalyzeRouteView, GeocodeView"] --> ser["api/serializers.py"]
+  views --> analysis["services/analysis.py<br/>orchestrates one request"]
+  analysis --> geocoding["geocoding.py<br/>Photon"]
+  analysis --> routing["routing.py<br/>OSRM, distinct corridors,<br/>speed cap, checkpoints"]
+  analysis --> weather["weather.py<br/>batched forecasts,<br/>value at an exact moment"]
+  analysis --> heatmap["heatmap.py<br/>corridor grid, 0-48 h"]
+  analysis --> risk["risk.py<br/>thresholds, load rules,<br/>intensity"]
+  analysis --> rec["recommender.py<br/>tier miles, ranking, reason"]
+  heatmap --> risk
+  heatmap --> weather
+  routing --> geo["geo.py<br/>haversine, simplify"]
+  geocoding --> http["http.py<br/>timeouts, 429/5xx to errors"]
+  routing --> http
+  weather --> http
+  http --> errors["errors.py<br/>status codes for the UI"]
+
+  classDef pure fill:#e8f5e9,stroke:#3fb950,color:#0b0b0d
+  class risk,rec,geo pure
+```
+
+### Frontend components
+
+```mermaid
+flowchart TD
+  App["App.tsx<br/>analysis, focused route, selection,<br/>forecast hour, theme"]
+  App --> Panel["Floating panel"]
+  App --> RouteMap["RouteMap.tsx<br/>map lifecycle and data flow"]
+  App --> Timeline["ForecastTimeline.tsx"]
+  Panel --> TripForm["TripForm.tsx"] --> PlaceInput["PlaceInput.tsx<br/>combobox + /api/geocode"]
+  Panel --> RouteCards["RouteCards.tsx"]
+  Panel --> CheckpointList["CheckpointList.tsx"]
+  RouteMap --> CheckpointCard["CheckpointCard.tsx"]
+  RouteMap --> mapStyle["map/style.ts<br/>sources, layers, themed colours"]
+  RouteMap --> layers["map/layers.ts<br/>GeoJSON, heatmap expressions,<br/>truck position + heading"]
+  RouteMap --> camera["map/camera.ts<br/>Mercator bearing,<br/>rotated framing"]
+  RouteMap --> truck["map/truck.ts"]
+  Timeline --> usePlayback["hooks/usePlayback.ts"]
+  App --> useTheme["hooks/useTheme.ts"]
+  App --> api["api.ts<br/>fetch + error messages"]
+```
+
+### Request lifecycle in the UI
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Loading: Compare routes
+  Loading --> Loading: extra clicks / Enter ignored
+  Loading --> Results: 200
+  Loading --> Error: 4xx / 5xx / network
+  Error --> Loading: Try again
+  Results --> Loading: Compare routes
+  Results --> Results: focus route, select checkpoint, scrub, play
+```
 
 ## API
 
@@ -257,6 +444,22 @@ gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60
 ```
 
 **Railway (or any Docker host):** the root `Dockerfile` builds the React app, installs the backend, runs `collectstatic` and starts gunicorn on `$PORT`. Railway picks it up automatically. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<your host>` and `DJANGO_CSRF_TRUSTED_ORIGINS=https://<your host>` in the service variables. `DJANGO_DEBUG` defaults to `false` in the image.
+
+```mermaid
+flowchart LR
+  subgraph Stage1["Stage 1: node:20-slim"]
+    N1["npm ci"] --> N2["npm run build<br/>frontend/dist"]
+  end
+  subgraph Stage2["Stage 2: python:3.12-slim"]
+    P1["pip install requirements"] --> P2["copy backend/"]
+    P2 --> P3["copy frontend/dist"]
+    P3 --> P4["collectstatic"]
+    P4 --> P5["gunicorn on PORT"]
+  end
+  N2 -- "COPY --from" --> P3
+  Git["git push main"] --> Railway["Railway builds the<br/>root Dockerfile"] --> Stage1
+  P5 --> Live["fullstacktask.up.railway.app"]
+```
 
 Without Docker, on Render or Fly.io:
 
