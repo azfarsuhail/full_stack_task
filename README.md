@@ -6,6 +6,16 @@ A Django + React app that compares three routes between two places and recommend
 
 ![Chicago to Denver with Destination up: floating trip panel, three routes, risk-coloured checkpoints, the corridor heatmap and the mini truck at the origin](docs/screenshot.png)
 
+### Screenshots
+
+| Light mode, checkpoint selected | North up |
+| --- | --- |
+| ![Light theme on the Positron basemap: mile 300 on Route A selected, with its card, blue selection halo and the truck 6 hours in](docs/screenshot-light.png) | ![The same trip with North up: Chicago on the right, Denver on the left, truck heading west](docs/screenshot-north-up.png) |
+
+| Phone: form first | Phone: results |
+| --- | --- |
+| <img src="docs/mobile-form.png" alt="iPhone 13 first screen: the trip form above the map" width="300"> | <img src="docs/mobile-results.png" alt="iPhone 13 after analysis: map with Destination up and the truck, timeline with speed control below" width="300"> |
+
 ## What it does
 
 1. The driver enters an origin and destination (with autocomplete), a departure time, a load weight, and how often to check the weather (every 10, 25 or 50 miles).
